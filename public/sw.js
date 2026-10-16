@@ -26,6 +26,7 @@ const NAV_TIMEOUT = 6000; // someone is watching a blank screen
 const REVALIDATE_TIMEOUT = 15000; // background refresh; nobody is waiting
 const IMAGE_TIMEOUT = 10000;
 const WARM_TIMEOUT = 10000;
+const ASSET_TIMEOUT = 10000; // only hit on a cache miss (new build, new font)
 
 // `AbortSignal.timeout` isn't in every Safari we care about, so build it by
 // hand. Rejects with an AbortError once `ms` has passed.
@@ -155,18 +156,39 @@ function isStorageImage(url) {
   );
 }
 
+// Eviction is least-recently-USED, not oldest-first: keys() returns entries in
+// insertion order, and every cache hit re-inserts its entry (see touchImage),
+// so the front of the list is whatever hasn't been looked at in the longest
+// time. A photo of a weekly recipe therefore stays put however many one-off
+// photos are viewed after it.
 async function trimImageCache(cache) {
   const keys = await cache.keys();
   const excess = keys.length - MAX_IMAGES;
-  // keys() preserves insertion order, so deleting from the front is ~FIFO.
   for (let i = 0; i < excess; i++) await cache.delete(keys[i]);
+}
+
+// Paths already moved to the back of the LRU order since this worker started.
+// Browsers stop idle workers often, so this resets regularly — it only exists
+// to avoid rewriting the same entry on every render of a list of thumbnails.
+const touchedImages = new Set();
+
+// Move a cached image to the most-recently-used end. `put` removes the old
+// entry and appends the new one, which is what reorders keys(). Fire and
+// forget: a failure just leaves the entry where it was.
+function touchImage(cache, keyUrl, cached) {
+  if (touchedImages.has(keyUrl)) return;
+  touchedImages.add(keyUrl);
+  cache.put(keyUrl, cached.clone()).catch(() => touchedImages.delete(keyUrl));
 }
 
 async function handleImage(request) {
   const cache = await caches.open(IMAGE_CACHE);
   const keyUrl = request.url.split("?")[0]; // stable key: path without token
   const cached = await cache.match(keyUrl);
-  if (cached) return cached;
+  if (cached) {
+    touchImage(cache, keyUrl, cached);
+    return cached;
+  }
 
   try {
     // CORS fetch so we can read the status and avoid caching error responses
@@ -175,6 +197,7 @@ async function handleImage(request) {
       mode: "cors",
     });
     if (res && res.ok) {
+      touchedImages.add(keyUrl); // just inserted at the MRU end
       await cache.put(keyUrl, res.clone());
       await trimImageCache(cache);
     }
@@ -287,7 +310,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Same-origin static assets (immutable, hashed): cache-first.
+  // Same-origin static assets (immutable, hashed): cache-first. A miss gets a
+  // deadline like every other network path here — on one bar a stalled script
+  // or stylesheet would otherwise hold up the whole page.
   const isAsset =
     url.pathname.startsWith("/_next/static") ||
     request.destination === "script" ||
@@ -300,7 +325,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(request).then(
         (cached) =>
           cached ||
-          fetch(request)
+          fetchWithTimeout(request, ASSET_TIMEOUT)
             .then((res) => {
               if (res && res.ok) {
                 const copy = res.clone();
@@ -308,7 +333,7 @@ self.addEventListener("fetch", (event) => {
               }
               return res;
             })
-            .catch(() => cached),
+            .catch(() => Response.error()),
       ),
     );
   }

@@ -40,3 +40,30 @@ export async function withDeadline<T>(
     clear();
   }
 }
+
+/**
+ * Give up waiting on a promise after `ms` and resolve with `fallback` instead.
+ *
+ * For calls that don't take an AbortSignal (Supabase Storage signing,
+ * `auth.getSession()` when it has to refresh a token). The underlying request
+ * may keep running in the background, but nothing on screen waits for it.
+ */
+export function raceDeadline<T>(
+  p: PromiseLike<T>,
+  ms: number,
+  fallback: T,
+): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    Promise.resolve(p).then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}

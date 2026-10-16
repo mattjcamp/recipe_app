@@ -14,12 +14,35 @@ function label(f: number) {
   return `${f}×`;
 }
 
+// Custom scaling is entered as a percentage change: +25 → 1.25×, -40 → 0.6×.
+// Anything at or below -100% would zero out (or invert) quantities, so it's
+// rejected.
+function parsePercent(raw: string): number | null {
+  const s = raw.trim().replace(/%$/, "").replace(/^\+/, "");
+  if (!s || !/^-?\d*\.?\d+$/.test(s)) return null;
+  const pct = parseFloat(s);
+  if (!isFinite(pct) || pct <= -100) return null;
+  return 1 + pct / 100;
+}
+
+function formatFactor(f: number) {
+  return `${Math.round(f * 1000) / 1000}×`;
+}
+
 export default function RecipeIngredients({
   ings,
 }: {
   ings: RecipeIngredient[];
 }) {
-  const [factor, setFactor] = useState(1);
+  const [preset, setPreset] = useState(1);
+  const [custom, setCustom] = useState("");
+
+  const customFactor = parsePercent(custom);
+  const customActive = custom.trim() !== "";
+  const customInvalid = customActive && customFactor === null;
+  // An invalid custom entry falls back to the selected preset so the list
+  // never shows garbage while the user is mid-typing (e.g. just "-").
+  const factor = customFactor ?? preset;
 
   return (
     <div>
@@ -30,9 +53,12 @@ export default function RecipeIngredients({
         {FACTORS.map((f) => (
           <button
             key={f}
-            onClick={() => setFactor(f)}
+            onClick={() => {
+              setPreset(f);
+              setCustom("");
+            }}
             className={`rounded-lg border px-3 py-2 text-sm font-medium sm:px-2.5 sm:py-1 ${
-              factor === f
+              customFactor === null && preset === f
                 ? "border-emerald-600 bg-emerald-50 text-emerald-700"
                 : "border-slate-300 text-slate-600 hover:bg-slate-50"
             }`}
@@ -40,6 +66,34 @@ export default function RecipeIngredients({
             {label(f)}
           </button>
         ))}
+        <label className="ml-1 flex items-center gap-1 text-sm text-slate-600">
+          <span className="sr-only">Custom scale percentage</span>
+          <input
+            type="number"
+            step="any"
+            min={-99.9}
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            placeholder="±%"
+            aria-invalid={customInvalid}
+            className={`w-20 rounded-lg border px-2 py-2 text-sm sm:py-1 ${
+              customFactor !== null
+                ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                : customInvalid
+                  ? "border-red-400 text-red-600"
+                  : "border-slate-300"
+            }`}
+          />
+          <span>%</span>
+          {customFactor !== null && (
+            <span className="text-xs text-emerald-700">
+              = {formatFactor(customFactor)}
+            </span>
+          )}
+          {customInvalid && (
+            <span className="text-xs text-red-600">must be above -100</span>
+          )}
+        </label>
       </div>
 
       <div className="flex flex-col gap-1 text-slate-700">

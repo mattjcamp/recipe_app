@@ -18,6 +18,7 @@ import {
   idbDelete,
   idbReconcileStore,
 } from "./idb";
+import { raceDeadline, withDeadline } from "./deadline";
 
 type CachedPhoto = { path: string; url: string };
 
@@ -138,29 +139,57 @@ export type CookbookSnapshot = {
  * which is what keeps the detail screens available offline for recipes the
  * user has never opened.
  */
+// Background refresh, so it gets a looser deadline than a screen someone is
+// staring at — but still one, so a stalled link can't hold it (and the route
+// warming that follows it) open indefinitely.
+const COOKBOOK_TIMEOUT_MS = 15_000;
+
 export async function fetchAndCacheCookbook(): Promise<CookbookSnapshot | null> {
   const supabase = createClient();
 
-  const [{ data: recipeRows, error }, { data: ingRows }] = await Promise.all([
-    supabase.from("recipes").select("*").order("created_at", { ascending: false }),
-    supabase
-      .from("recipe_ingredients")
-      .select("*")
-      .order("sort_order", { ascending: true }),
-  ]);
-  if (error || !recipeRows) return null;
+  const [{ data: recipeRows, error }, { data: ingRows, error: ingError }] =
+    await Promise.all([
+      withDeadline(
+        (signal) =>
+          supabase
+            .from("recipes")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .abortSignal(signal),
+        COOKBOOK_TIMEOUT_MS,
+      ),
+      withDeadline(
+        (signal) =>
+          supabase
+            .from("recipe_ingredients")
+            .select("*")
+            .order("sort_order", { ascending: true })
+            .abortSignal(signal),
+        COOKBOOK_TIMEOUT_MS,
+      ),
+    ]);
+  // Either half timing out means the snapshot is incomplete. Reconciling with
+  // it would delete good cached rows, so keep the local copy as it is.
+  if (error || ingError || !recipeRows) return null;
 
   const recipes = recipeRows as Recipe[];
   const ingredients = (ingRows as RecipeIngredient[]) ?? [];
 
-  const thumbs = await signPhotoPaths(
-    supabase,
-    recipes.map((r) => r.image_url).filter(Boolean) as string[],
+  // Signing can be slow on its own; if it doesn't finish, keep showing the
+  // last signed URLs we have (the worker serves the bytes from cache anyway).
+  const signed = await raceDeadline(
+    signPhotoPaths(
+      supabase,
+      recipes.map((r) => r.image_url).filter(Boolean) as string[],
+    ),
+    COOKBOOK_TIMEOUT_MS,
+    {} as Record<string, string>,
   );
+  const thumbs = { ...(await getCachedPhotoUrls()), ...signed };
 
   await reconcileRecipes(recipes);
   await reconcileRecipeIngredients(ingredients);
-  await cachePhotoUrls(thumbs);
+  await cachePhotoUrls(signed);
 
   return { recipes, ingredients, thumbs };
 }

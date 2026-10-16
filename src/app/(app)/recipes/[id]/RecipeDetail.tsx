@@ -6,6 +6,11 @@ import { createClient } from "@/lib/supabase/client";
 import type { Recipe, RecipeIngredient } from "@/lib/database.types";
 import { useOnline } from "@/lib/useOnline";
 import {
+  QUERY_TIMEOUT_MS,
+  raceDeadline,
+  withDeadline,
+} from "@/lib/offline/deadline";
+import {
   cacheRecipe,
   forgetRecipe,
   getCachedPhotoUrl,
@@ -19,6 +24,47 @@ import RecipePhoto from "./RecipePhoto";
 import AddToPlan from "./AddToPlan";
 import RecipeIngredients from "./RecipeIngredients";
 import ShareRecipe from "./ShareRecipe";
+
+type Supabase = ReturnType<typeof createClient>;
+
+// The signed-in user's family id, or null if it couldn't be fetched in time.
+async function loadFamilyId(supabase: Supabase): Promise<string | null> {
+  const session = await raceDeadline(
+    supabase.auth.getSession().then((r) => r.data.session),
+    QUERY_TIMEOUT_MS,
+    null,
+  );
+  const userId = session?.user?.id;
+  if (!userId) return null;
+  const { data, error } = await withDeadline((signal) =>
+    supabase
+      .from("family_members")
+      .select("family_id")
+      .eq("user_id", userId)
+      .limit(1)
+      .abortSignal(signal)
+      .maybeSingle(),
+  );
+  if (error) return null;
+  return (data as { family_id: string } | null)?.family_id ?? "";
+}
+
+// The family's public slug; undefined if it couldn't be fetched in time.
+async function loadFamilySlug(
+  supabase: Supabase,
+  familyId: string,
+): Promise<string | null | undefined> {
+  const { data, error } = await withDeadline((signal) =>
+    supabase
+      .from("families")
+      .select("slug")
+      .eq("id", familyId)
+      .abortSignal(signal)
+      .maybeSingle(),
+  );
+  if (error) return undefined;
+  return (data as { slug: string | null } | null)?.slug ?? null;
+}
 
 // Offline-first recipe detail. Everything needed to actually cook — title,
 // photo, ingredients, steps, notes — comes from the local cookbook cache, so
@@ -42,82 +88,113 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
       const isOnline = typeof navigator === "undefined" || navigator.onLine;
       const supabase = createClient();
 
-      // --- recipe: cache first, network only as a fallback ---------------
-      let r = await getCachedRecipe(recipeId);
-      if (active && r) setRecipe(r);
-
-      if (isOnline) {
-        const { data, error } = await supabase
-          .from("recipes")
-          .select("*")
-          .eq("id", recipeId)
-          .maybeSingle();
-        const fresh = (data as Recipe | null) ?? null;
-        if (fresh) {
-          await cacheRecipe(fresh);
-          r = fresh;
-        } else if (!error) {
-          // The server answered and the recipe is gone: drop the stale copy.
-          await forgetRecipe(recipeId);
-          r = undefined;
-        }
+      // --- 1. everything local, at once ------------------------------------
+      // Recipe, ingredients and the last signed photo URL all come from
+      // IndexedDB and go on screen before any network call is made. On one
+      // bar, the cooking-relevant parts of the page are therefore never
+      // waiting on the server.
+      const [cachedRecipe, cachedIngs] = await Promise.all([
+        getCachedRecipe(recipeId),
+        getCachedRecipeIngredients(recipeId),
+      ]);
+      const cachedUrl = cachedRecipe
+        ? await getCachedPhotoUrl(cachedRecipe.image_url)
+        : null;
+      if (!active) return;
+      if (cachedRecipe) {
+        setRecipe(cachedRecipe);
+        if (cachedIngs.length) setIngs(cachedIngs);
+        if (cachedUrl) setPhotoUrl(cachedUrl);
+        // With a cached photo (or no photo at all) there's nothing to wait for.
+        if (cachedUrl || !cachedRecipe.image_url) setPhotoReady(true);
       }
-      if (active) setRecipe(r ?? null);
-      if (!r) {
-        if (active) setPhotoReady(true);
+
+      if (!isOnline) {
+        setRecipe(cachedRecipe ?? null);
+        setPhotoReady(true);
         return;
       }
 
-      // --- ingredients ---------------------------------------------------
-      const cachedIngs = await getCachedRecipeIngredients(recipeId);
-      if (active && cachedIngs.length) setIngs(cachedIngs);
-
-      if (isOnline) {
-        const { data } = await supabase
+      // --- 2. refresh from the network, in parallel, under deadlines -------
+      // A timed-out query comes back as `{ error }` and leaves the cached copy
+      // on screen untouched.
+      const recipeQ = withDeadline((signal) =>
+        supabase
+          .from("recipes")
+          .select("*")
+          .eq("id", recipeId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      const ingsQ = withDeadline((signal) =>
+        supabase
           .from("recipe_ingredients")
           .select("*")
           .eq("recipe_id", recipeId)
-          .order("sort_order", { ascending: true });
-        const fresh = (data as RecipeIngredient[]) ?? [];
-        await replaceRecipeIngredients(recipeId, fresh);
-        if (active) setIngs(fresh);
+          .order("sort_order", { ascending: true })
+          .abortSignal(signal),
+      );
+      const signPhoto = (path: string | null) =>
+        path
+          ? raceDeadline(signAndCachePhoto(path), QUERY_TIMEOUT_MS, null)
+          : Promise.resolve(null);
+      // Start signing the cached photo path now; re-sign below only if the
+      // fresh recipe turns out to point at a different photo.
+      const photoQ = signPhoto(cachedRecipe?.image_url ?? null);
+      const familyIdQ = loadFamilyId(supabase);
+      const slugQ = cachedRecipe
+        ? loadFamilySlug(supabase, cachedRecipe.family_id)
+        : null;
+
+      // Recipe
+      let r: Recipe | undefined = cachedRecipe;
+      const { data, error } = await recipeQ;
+      const fresh = (data as Recipe | null) ?? null;
+      if (fresh) {
+        await cacheRecipe(fresh);
+        r = fresh;
+      } else if (!error) {
+        // The server answered and the recipe is gone: drop the stale copy.
+        await forgetRecipe(recipeId);
+        r = undefined;
+      }
+      if (!active) return;
+      setRecipe(r ?? null);
+      if (!r) {
+        setPhotoReady(true);
+        return;
       }
 
-      // --- photo: replay the last signed URL, refresh when online ---------
-      const cachedUrl = await getCachedPhotoUrl(r.image_url);
-      if (active && cachedUrl) setPhotoUrl(cachedUrl);
-      if (isOnline && r.image_url) {
-        const fresh = await signAndCachePhoto(r.image_url);
-        if (active && fresh) setPhotoUrl(fresh);
+      // Ingredients — only replace the cache on a real answer. A timeout must
+      // never be mistaken for "this recipe has no ingredients".
+      const { data: ingRows, error: ingError } = await ingsQ;
+      if (!ingError) {
+        const freshIngs = (ingRows as RecipeIngredient[]) ?? [];
+        await replaceRecipeIngredients(recipeId, freshIngs);
+        if (active) setIngs(freshIngs);
       }
-      if (active) setPhotoReady(true);
 
-      // --- family context (only needed by the online-only actions) -------
-      if (isOnline) {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        const userId = session?.user?.id;
-        if (userId) {
-          const { data: mem } = await supabase
-            .from("family_members")
-            .select("family_id")
-            .eq("user_id", userId)
-            .limit(1)
-            .maybeSingle();
-          const fid = (mem as { family_id: string } | null)?.family_id ?? "";
-          if (active) setFamilyId(fid);
-        }
-        const { data: famRow } = await supabase
-          .from("families")
-          .select("slug")
-          .eq("id", r.family_id)
-          .maybeSingle();
-        if (active)
-          setFamilySlug(
-            (famRow as { slug: string | null } | null)?.slug ?? null,
-          );
-      }
+      // Photo
+      const photoUrl =
+        r.image_url === (cachedRecipe?.image_url ?? null)
+          ? await photoQ
+          : await signPhoto(r.image_url);
+      if (!active) return;
+      if (photoUrl) setPhotoUrl(photoUrl);
+      else if (r.image_url !== (cachedRecipe?.image_url ?? null))
+        setPhotoUrl(null); // photo changed/removed and couldn't be re-signed
+      setPhotoReady(true);
+
+      // Family context (only needed by the online-only actions)
+      const [fid, slug] = await Promise.all([
+        familyIdQ,
+        slugQ && r.family_id === cachedRecipe?.family_id
+          ? slugQ
+          : loadFamilySlug(supabase, r.family_id),
+      ]);
+      if (!active) return;
+      if (fid !== null) setFamilyId(fid);
+      if (slug !== undefined) setFamilySlug(slug);
     })();
 
     return () => {

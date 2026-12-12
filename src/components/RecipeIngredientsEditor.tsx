@@ -329,18 +329,24 @@ export default function RecipeIngredientsEditor({
                         recipe says “{row.name}”
                       </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setLinking(linking === i ? null : i)}
-                      className={`block max-w-full truncate text-left text-xs ${
-                        link
-                          ? "text-emerald-700 hover:underline"
-                          : "font-medium text-amber-600 hover:underline"
-                      }`}
-                      title={link ? "Change catalog item" : "Link to a catalog item"}
-                    >
-                      {link ? "✓ catalog item · change" : "⚠ Not in catalog — link"}
-                    </button>
+                    {link ? (
+                      <Link
+                        href={`/family/catalog/${link.id}`}
+                        className="block max-w-full truncate text-xs text-emerald-700 hover:underline"
+                        title="Edit this item in the Item Catalog"
+                      >
+                        Edit in catalog
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setLinking(linking === i ? null : i)}
+                        className="block max-w-full truncate text-left text-xs font-medium text-amber-600 hover:underline"
+                        title="Link to a catalog item"
+                      >
+                        ⚠ Not in catalog — link
+                      </button>
+                    )}
                   </span>
                   <input
                     value={row.quantity}
@@ -392,7 +398,7 @@ export default function RecipeIngredientsEditor({
                 ✕
               </button>
              </div>
-              {linking === i && !row.is_heading && (
+              {linking === i && !row.is_heading && !link && (
                 <div className="mt-2 border-t border-slate-100 pt-2">
                   {linkError && (
                     <p className="mb-2 text-xs text-red-600">{linkError}</p>
@@ -400,7 +406,6 @@ export default function RecipeIngredientsEditor({
                   <ItemPicker
                     text={row.name}
                     catalog={catalog}
-                    currentId={link?.id}
                     busy={linkBusy}
                     onPick={(c) => pickLink(i, c)}
                   />

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import ItemPicker, { type PickChoice, type PickerItem } from "@/components/ItemPicker";
@@ -45,31 +46,35 @@ export default function RowLinker({
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="text-sm">
-          <span className="text-slate-500">Catalog item: </span>
+        <div className="min-w-0 text-sm">
           {item ? (
-            <span className="font-medium">{item.name}</span>
+            <span className="text-lg font-semibold">{item.name}</span>
           ) : (
-            <span className="font-medium text-amber-700">⚠ not linked</span>
+            <span className="font-medium text-amber-700">
+              ⚠ Not linked to a catalog item yet
+            </span>
+          )}
+          {text && (!item || text.trim().toLowerCase() !== item.name.toLowerCase()) && (
+            <span className="mt-0.5 block truncate text-xs text-slate-400">
+              Recipe originally said “{text}”
+            </span>
           )}
         </div>
         {item && (
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            className="text-sm font-medium text-emerald-700 hover:underline"
+          <Link
+            href={`/family/catalog/${item.id}`}
+            className="shrink-0 text-sm font-medium text-emerald-700 hover:underline"
           >
-            {open ? "Cancel" : "Change"}
-          </button>
+            Edit in catalog
+          </Link>
         )}
       </div>
-      {open && (
+      {open && !item && (
         <div className="mt-3">
           {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
           <ItemPicker
             text={text}
             catalog={catalog}
-            currentId={item?.id}
             busy={busy}
             onPick={pick}
           />

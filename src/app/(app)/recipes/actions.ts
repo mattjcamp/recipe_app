@@ -229,18 +229,10 @@ export async function updateRecipeIngredient(formData: FormData) {
   const id = String(formData.get("id") || "");
   if (!recipeId || !id) redirect("/recipes");
 
-  const name = String(formData.get("name") || "").trim();
-  if (!name) {
-    redirect(
-      `/recipes/${recipeId}/ingredients/${id}?error=${encodeURIComponent("Name is required")}`,
-    );
-  }
-
   const supabase = await createClient();
   const { error } = await supabase
     .from("recipe_ingredients")
     .update({
-      free_text: name,
       quantity: String(formData.get("quantity") || "").trim() || null,
       unit: String(formData.get("unit") || "").trim() || null,
       note: String(formData.get("notes") || "").trim() || null,

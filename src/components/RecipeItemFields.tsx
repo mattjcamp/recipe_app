@@ -1,10 +1,9 @@
 // Shared recipe-ingredient form fields used by the ingredient detail screen.
-// Mirrors the grocery/pantry ItemFields layout so recipe items feel the same,
-// but with recipe-relevant fields only: name, quantity (free text to allow
-// fractions like "1/2"), unit, and notes. Renders inputs only — the parent
+// The item itself (name, photo, notes, location) comes from the Item Catalog,
+// so a recipe line only edits what belongs to this recipe: quantity (free text
+// to allow fractions like "1/2"), unit, and a recipe-specific note. Renders inputs only — the parent
 // supplies the <form>, hidden ids, and submit button.
 export type RecipeItemFieldDefaults = {
-  name: string | null;
   quantity: string | null;
   unit: string | null;
   notes: string | null;
@@ -17,16 +16,6 @@ export default function RecipeItemFields({
 }) {
   return (
     <>
-      <label className="flex flex-col gap-1">
-        <span className="text-sm font-medium text-slate-600">Item</span>
-        <input
-          name="name"
-          required
-          defaultValue={defaults.name ?? ""}
-          placeholder="e.g. Bread flour"
-          className="rounded-lg border border-slate-300 px-3 py-2"
-        />
-      </label>
 
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">

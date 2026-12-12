@@ -58,7 +58,6 @@ export default async function RecipeIngredientDetailPage({
         recipeId={recipeId}
         ingredientId={ing.id}
         defaults={{
-          name: ing.free_text,
           quantity: ing.quantity,
           unit: ing.unit,
           notes: ing.note,

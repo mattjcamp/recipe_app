@@ -120,6 +120,38 @@ create trigger trg_link_list_item
   before insert or update of free_text, list_id, ingredient_id on grocery_list_items
   for each row execute function link_list_item();
 
+-- ---- one entry per item per list ------------------------------------------
+-- When an item arrives on a list (added, moved over from the pantry/cart,
+-- added from the meal plan, synced from an offline phone) and that list
+-- already has it, the entry already there is kept and the arriving one is
+-- dropped. Same item = same catalog item, or same spelling for ad-hoc items.
+create or replace function public.dedupe_list_item()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if exists (
+    select 1 from grocery_list_items o
+    where o.list_id = new.list_id
+      and o.id <> new.id
+      and ((new.ingredient_id is not null and o.ingredient_id = new.ingredient_id)
+        or (new.ingredient_id is null and o.ingredient_id is null
+            and item_key(o.free_text) = item_key(new.free_text)))
+  ) then
+    delete from grocery_list_items where id = new.id;
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists trg_dedupe_list_item on grocery_list_items;
+create trigger trg_dedupe_list_item
+  after insert or update of list_id, ingredient_id, free_text on grocery_list_items
+  for each row execute function dedupe_list_item();
+
+revoke execute on function public.dedupe_list_item() from public, anon, authenticated;
+
 -- ---- auto-link: recipe ingredients (never creates items) -------------------
 create or replace function public.link_recipe_ingredient()
 returns trigger

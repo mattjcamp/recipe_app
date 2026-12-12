@@ -79,10 +79,22 @@ export default function AddItem({
     return catalog.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 6);
   }, [text, catalog]);
 
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 2500);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   function submit(name: string, ingredientId: string | null, unit: string | null) {
     const trimmed = name.trim();
     if (!trimmed) return;
-    void storeAdd(listId, trimmed, ingredientId, unit);
+    void storeAdd(listId, trimmed, ingredientId, unit).then(({ row, duplicate }) => {
+      if (duplicate)
+        setNotice(
+          `${row.free_text ?? trimmed} is already ${row.is_checked && pantryId ? "in the cart" : "on the list"}.`,
+        );
+    });
     setText("");
     setOpen(false);
     inputRef.current?.focus();
@@ -99,6 +111,11 @@ export default function AddItem({
 
   return (
     <div className="relative mb-6">
+      {notice && (
+        <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {notice}
+        </p>
+      )}
       <div className="flex gap-2">
         <input
           ref={inputRef}

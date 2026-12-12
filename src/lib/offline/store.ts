@@ -10,7 +10,7 @@ import type {
 } from "@/lib/database.types";
 import { deadline, OP_TIMEOUT_MS } from "./deadline";
 import { syncPhotos } from "./photos";
-import { findItem } from "@/lib/itemKey";
+import { findItem, itemKey } from "@/lib/itemKey";
 import {
   idbGetAll,
   idbGet,
@@ -136,7 +136,7 @@ export async function addItem(
   name: string,
   ingredientId: string | null,
   unitFromCatalog?: string | null,
-): Promise<GroceryListItem> {
+): Promise<{ row: GroceryListItem; duplicate: boolean }> {
   const now = new Date().toISOString();
   let row: GroceryListItem = {
     id: crypto.randomUUID(),
@@ -181,11 +181,27 @@ export async function addItem(
     }
   }
 
+  // One entry per item per list: if it's already here, keep that one.
+  const existing = (await getListItems(listId)).find((i) => sameItem(i, row));
+  if (existing) return { row: existing, duplicate: true };
+
   await idbPut("items", row);
   await enqueue({ kind: "insert", row: insertPayload(row) });
   emit();
   void sync();
-  return row;
+  return { row, duplicate: false };
+}
+
+// Two list entries are the same item when they point at the same catalog
+// item, or (for ad-hoc items) are spelled the same. Mirrors the database's
+// dedupe_list_item trigger.
+export function sameItem(
+  a: Pick<GroceryListItem, "ingredient_id" | "free_text">,
+  b: Pick<GroceryListItem, "ingredient_id" | "free_text">,
+): boolean {
+  if (a.ingredient_id || b.ingredient_id) return a.ingredient_id === b.ingredient_id;
+  const k = itemKey(a.free_text);
+  return !!k && k === itemKey(b.free_text);
 }
 
 export async function updateItem(
@@ -246,8 +262,18 @@ export async function moveItems(
     is_checked: false,
   };
   if (origin) changes.origin = origin;
+  const target = await getListItems(toListId);
   for (const id of ids) {
+    const cur = await idbGet<GroceryListItem>("items", id);
+    // Already on the target list: keep that entry and drop this one, so a
+    // batch move never leaves the same item twice.
+    const dupe = cur && target.find((t) => t.id !== id && sameItem(t, cur));
+    if (dupe) {
+      await deleteItem(id);
+      continue;
+    }
     await updateItem(id, changes);
+    if (cur) target.push({ ...cur, ...changes });
   }
 }
 

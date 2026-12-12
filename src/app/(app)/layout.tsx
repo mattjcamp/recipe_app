@@ -3,6 +3,7 @@ import { getCurrentFamily } from "@/lib/family";
 import OnlineBanner from "./OnlineBanner";
 import CacheFamilyId from "./CacheFamilyId";
 import AppNav from "./AppNav";
+import TouchLastSeen from "./TouchLastSeen";
 
 // Layout for all signed-in, in-a-family pages. Provides the nav chrome and
 // enforces that the user has completed onboarding.
@@ -17,6 +18,7 @@ export default async function AppLayout({
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
       <CacheFamilyId id={family.familyId} />
+      <TouchLastSeen />
       <OnlineBanner />
       <AppNav variant="mobile" />
       <main className="flex-1 px-4 py-4">{children}</main>

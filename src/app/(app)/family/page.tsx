@@ -35,17 +35,32 @@ export default async function FamilyPage({
   // profiles aren't directly FK-linked to family_members, so fetch separately.
   const { data: profileRows } = await supabase
     .from("profiles")
-    .select("user_id, display_name")
+    .select("*")
     .in(
       "user_id",
       members.map((m) => m.user_id),
     );
 
-  const nameByUser = new Map(
-    ((profileRows as Pick<Profile, "user_id" | "display_name">[]) ?? []).map(
-      (p) => [p.user_id, p.display_name],
-    ),
-  );
+  const profiles = (profileRows as Profile[]) ?? [];
+  const nameByUser = new Map(profiles.map((p) => [p.user_id, p.display_name]));
+  const seenByUser = new Map(profiles.map((p) => [p.user_id, p.last_seen_at ?? null]));
+
+  // "Today", "Yesterday", or a date — in the family's time zone.
+  const TZ = "America/New_York";
+  const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
+  function lastUsed(iso: string | null | undefined): string {
+    if (!iso) return "Not yet";
+    const d = new Date(iso);
+    const now = new Date();
+    if (dayKey(d) === dayKey(now)) return "Today";
+    if (dayKey(d) === dayKey(new Date(now.getTime() - 86_400_000))) return "Yesterday";
+    return d.toLocaleDateString("en-US", {
+      timeZone: TZ,
+      month: "short",
+      day: "numeric",
+      ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+    });
+  }
 
   const { data: inviteRows } = await supabase
     .from("family_invites")
@@ -121,6 +136,7 @@ export default async function FamilyPage({
               className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-4 py-3"
             >
               <span>
+                <span className="block">
                 {nameByUser.get(m.user_id) || "Member"}
                 {m.user_id === user?.id && (
                   <span className="ml-2 text-xs text-slate-400">(you)</span>
@@ -130,6 +146,10 @@ export default async function FamilyPage({
                     owner
                   </span>
                 )}
+                </span>
+                <span className="block text-xs text-slate-400">
+                  Last used: {lastUsed(seenByUser.get(m.user_id))}
+                </span>
               </span>
               {isOwner && m.user_id !== user?.id && (
                 <form action={removeMember}>

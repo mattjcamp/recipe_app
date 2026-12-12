@@ -73,6 +73,7 @@ export default async function ListDetail({ listId }: { listId: string }) {
         moveTargetListId={pantry?.id}
         moveLabel={pantry ? "Move checked items → Pantry" : undefined}
         cart={isGrocery}
+        showStoreFilter={false}
       />
     </div>
   );

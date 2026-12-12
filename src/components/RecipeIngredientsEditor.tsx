@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { findItem, itemKey } from "@/lib/itemKey";
+import { findItem } from "@/lib/itemKey";
 import { ensureIngredient } from "@/app/(app)/family/catalog/linkActions";
 import ItemPicker, { type PickChoice, type PickerItem } from "./ItemPicker";
 
@@ -299,8 +299,6 @@ export default function RecipeIngredientsEditor({
         <ul className="flex flex-col gap-2">
           {rows.map((row, i) => {
             const link = row.is_heading ? null : linkFor(row);
-            const showName =
-              link && itemKey(link.name) !== itemKey(row.name) ? link.name : null;
             return (
             <li
               key={i}
@@ -323,21 +321,18 @@ export default function RecipeIngredientsEditor({
               ) : (
                 <>
                   <span className="min-w-0 flex-1 text-sm">
-                    <span className="block truncate">{link ? link.name : row.name}</span>
-                    {showName && (
-                      <span className="block truncate text-xs text-slate-400">
-                        recipe says “{row.name}”
-                      </span>
-                    )}
                     {link ? (
                       <Link
                         href={`/family/catalog/${link.id}`}
-                        className="block max-w-full truncate text-xs text-emerald-700 hover:underline"
-                        title="Edit this item in the Item Catalog"
+                        className="flex items-center gap-1.5 hover:text-emerald-700"
                       >
-                        Edit in catalog
+                        <span className="truncate">{link.name}</span>
+                        <span className="text-slate-300">›</span>
                       </Link>
                     ) : (
+                      <span className="block truncate">{row.name}</span>
+                    )}
+                    {!link && (
                       <button
                         type="button"
                         onClick={() => setLinking(linking === i ? null : i)}

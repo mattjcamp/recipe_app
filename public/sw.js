@@ -8,7 +8,7 @@
 // Bump VERSION to force clients onto fresh page/static caches after a deploy.
 // The image cache is intentionally NOT versioned so cached photos survive
 // deploys (their contents never change — see the note on signed URLs below).
-const VERSION = "v8";
+const VERSION = "v9";
 const STATIC_CACHE = `static-${VERSION}`;
 const PAGE_CACHE = `pages-${VERSION}`;
 const IMAGE_CACHE = "images"; // durable across deploys

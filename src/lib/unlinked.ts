@@ -19,7 +19,7 @@ export async function loadUnlinkedGroups(recipeId?: string): Promise<UnlinkedGro
   const supabase = await createClient();
   let q = supabase
     .from("recipe_ingredients")
-    .select("id, free_text, quantity, unit, sort_order, recipe_id, recipes!inner(id, title)")
+    .select("id, free_text, sort_order, recipe_id, recipes!inner(id, title)")
     .is("ingredient_id", null)
     .eq("is_heading", false)
     .limit(5000);
@@ -29,8 +29,6 @@ export async function loadUnlinkedGroups(recipeId?: string): Promise<UnlinkedGro
   type Row = {
     id: string;
     free_text: string | null;
-    quantity: string | null;
-    unit: string | null;
     sort_order: number;
     recipe_id: string;
     recipes: { id: string; title: string } | { id: string; title: string }[];
@@ -47,13 +45,11 @@ export async function loadUnlinkedGroups(recipeId?: string): Promise<UnlinkedGro
         text: (r.free_text ?? "").trim(),
         rowIds: [],
         recipes: [],
-        amountInText: false,
         order: r.sort_order,
       };
       groups.set(key, g);
     }
     g.rowIds.push(r.id);
-    if (!(r.quantity ?? "").trim() && !(r.unit ?? "").trim()) g.amountInText = true;
     if (recipe && !g.recipes.some((x) => x.id === recipe.id)) g.recipes.push(recipe);
   }
   const list = [...groups.values()];

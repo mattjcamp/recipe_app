@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentFamily } from "@/lib/family";
 import { itemKey } from "@/lib/itemKey";
-import { noteFromSplit, splitMeasure } from "@/lib/measure";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -130,34 +129,11 @@ export async function linkWording(input: {
       .update({ ingredient_id: item.id })
       .in("id", input.rowIds);
     if (error) return { ok: false, message: error.message };
-    await moveTypedAmounts(supabase, input.rowIds, item.name);
   }
 
   revalidatePath("/recipes", "layout");
   revalidatePath("/family/catalog", "layout");
   return { ok: true, item };
-}
-
-// A line typed as "1 3/4 cups plus 2 tablespoons (226g) King Arthur Bread
-// Flour" with empty quantity/unit would show only "Bread Flour" once linked.
-// Move the amount into quantity/unit and the leftover detail into the recipe
-// note. The original wording (free_text) is left untouched.
-async function moveTypedAmounts(supabase: Supabase, rowIds: string[], itemName: string) {
-  const { data } = await supabase
-    .from("recipe_ingredients")
-    .select("id, free_text, quantity, unit, note")
-    .in("id", rowIds);
-  type Row = { id: string; free_text: string | null; quantity: string | null; unit: string | null; note: string | null };
-  for (const r of (data as Row[]) ?? []) {
-    if ((r.quantity ?? "").trim() || (r.unit ?? "").trim()) continue;
-    const split = splitMeasure(r.free_text ?? "");
-    if (!split) continue;
-    const note = [noteFromSplit(split, itemName), r.note?.trim()].filter(Boolean).join("; ");
-    await supabase
-      .from("recipe_ingredients")
-      .update({ quantity: split.quantity, unit: split.unit || null, note: note || null })
-      .eq("id", r.id);
-  }
 }
 
 export async function removeAlias(formData: FormData) {

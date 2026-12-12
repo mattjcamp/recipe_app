@@ -39,45 +39,30 @@ export default function RowLinker({
     router.refresh();
   }
 
+  if (item) {
+    return (
+      <Link
+        href={`/family/catalog/${item.id}`}
+        className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-3 hover:border-emerald-300"
+      >
+        <span className="min-w-0 truncate text-lg font-semibold">{item.name}</span>
+        <span className="text-slate-300">›</span>
+      </Link>
+    );
+  }
+
   return (
-    <div
-      className={`mb-5 rounded-lg border px-3 py-3 ${
-        item ? "border-slate-200 bg-white" : "border-amber-300 bg-amber-50"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 text-sm">
-          {item ? (
-            <span className="text-lg font-semibold">{item.name}</span>
-          ) : (
-            <span className="font-medium text-amber-700">
-              ⚠ Not linked to a catalog item yet
-            </span>
-          )}
-          {text && (!item || text.trim().toLowerCase() !== item.name.toLowerCase()) && (
-            <span className="mt-0.5 block truncate text-xs text-slate-400">
-              Recipe originally said “{text}”
-            </span>
-          )}
-        </div>
-        {item && (
-          <Link
-            href={`/family/catalog/${item.id}`}
-            className="shrink-0 text-sm font-medium text-emerald-700 hover:underline"
-          >
-            Edit in catalog
-          </Link>
-        )}
-      </div>
-      {open && !item && (
+    <div className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-3">
+      <p className="text-sm font-medium text-amber-700">
+        ⚠ Not linked to a catalog item yet
+      </p>
+      {text && (
+        <p className="mt-0.5 truncate text-xs text-slate-500">Recipe says “{text}”</p>
+      )}
+      {open && (
         <div className="mt-3">
           {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
-          <ItemPicker
-            text={text}
-            catalog={catalog}
-            busy={busy}
-            onPick={pick}
-          />
+          <ItemPicker text={text} catalog={catalog} busy={busy} onPick={pick} />
           <label className="mt-2 flex items-center gap-2 text-xs text-slate-500">
             <input
               type="checkbox"

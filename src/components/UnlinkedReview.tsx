@@ -5,14 +5,12 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import ItemPicker, { type PickChoice, type PickerItem } from "./ItemPicker";
 import { linkWording } from "@/app/(app)/family/catalog/linkActions";
-import { splitMeasure } from "@/lib/measure";
 
 export type UnlinkedGroup = {
   key: string; // itemKey of the wording
   text: string; // a representative spelling
   rowIds: string[]; // recipe_ingredients rows with this wording
   recipes: { id: string; title: string }[];
-  amountInText: boolean; // some line has no quantity/unit of its own
 };
 
 const PAGE = 20;
@@ -122,25 +120,6 @@ export default function UnlinkedReview({
                 )}
               </div>
             </div>
-            {(() => {
-              const split = g.amountInText ? splitMeasure(g.text) : null;
-              if (!split) return null;
-              return (
-                <p className="mb-2 rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-600">
-                  Linking keeps the amount{" "}
-                  <span className="font-medium">
-                    {[split.quantity, split.unit].filter(Boolean).join(" ")}
-                  </span>
-                  {split.extra.length > 0 && (
-                    <>
-                      {" "}and the note{" "}
-                      <span className="font-medium">{split.extra.join("; ")}</span>
-                    </>
-                  )}{" "}
-                  on the recipe line.
-                </p>
-              );
-            })()}
             <ItemPicker
               text={g.text}
               catalog={allCatalog}

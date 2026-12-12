@@ -252,7 +252,10 @@ export default function ItemDetail({
       {/* Remount once the signed photo URL resolves so it shows as the initial
           image. Waiting on photoReady avoids a flash of the empty state. */}
       {linked && catItem && (
-        <section className="mb-5 rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <Link
+          href={`/family/catalog/${catItem.id}`}
+          className="mb-5 block rounded-lg border border-slate-200 bg-white px-4 py-3 hover:border-emerald-300"
+        >
           {photoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -261,28 +264,23 @@ export default function ItemDetail({
               className="mb-3 max-h-72 w-full rounded-lg bg-slate-50 object-contain"
             />
           )}
-          <p className="text-lg font-semibold">{catItem.name}</p>
-          {catItem.location_id && locById[catItem.location_id] && (
-            <p className="text-sm text-slate-500">
-              {formatLocation(locById[catItem.location_id])}
-            </p>
-          )}
-          {catItem.notes && (
-            <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">
-              {catItem.notes}
-            </p>
-          )}
-          <p className="mt-2 text-xs text-slate-400">
-            Name, photo, notes and location come from the Item Catalog and
-            show the same everywhere.{" "}
-            <Link
-              href={`/family/catalog/${catItem.id}`}
-              className="font-medium text-emerald-700 hover:underline"
-            >
-              Edit in catalog
-            </Link>
-          </p>
-        </section>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-lg font-semibold">{catItem.name}</p>
+              {catItem.location_id && locById[catItem.location_id] && (
+                <p className="text-sm text-slate-500">
+                  {formatLocation(locById[catItem.location_id])}
+                </p>
+              )}
+              {catItem.notes && (
+                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">
+                  {catItem.notes}
+                </p>
+              )}
+            </div>
+            <span className="text-slate-300">›</span>
+          </div>
+        </Link>
       )}
 
       {!linked && photoReady && (

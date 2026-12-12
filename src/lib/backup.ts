@@ -42,7 +42,10 @@ export const PHOTO_FIELDS: ReadonlyArray<{ table: BackupTable; field: string }> 
 // Foreign-key columns to rewrite when re-id'ing a backup, keyed by table.
 // `ref` is the table whose id map supplies the replacement value.
 export const FOREIGN_KEYS: Record<string, { field: string; ref: BackupTable }[]> = {
-  ingredients: [{ field: "location_id", ref: "locations" }],
+  ingredients: [
+    { field: "location_id", ref: "locations" },
+    { field: "recipe_id", ref: "recipes" },
+  ],
   recipe_ingredients: [
     { field: "recipe_id", ref: "recipes" },
     { field: "ingredient_id", ref: "ingredients" },

@@ -85,7 +85,8 @@ export interface Ingredient {
   notes: string | null;
   image_path: string | null;
   location_id: string | null;
-  aliases: string[] | null; // other wordings that mean this item
+  aliases: string[] | null; // unused (items have one name)
+  recipe_id: string | null; // homemade: made from this recipe, never bought
 }
 
 export interface Recipe {

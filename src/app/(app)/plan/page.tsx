@@ -17,9 +17,10 @@ export default async function PlanPage({
     pantry?: string;
     msg?: string;
     error?: string;
+    homemade?: string;
   }>;
 }) {
-  const { added, list, skipped, pantry, msg, error } = await searchParams;
+  const { added, list, skipped, pantry, msg, error, homemade } = await searchParams;
   const skippedCount = Number(skipped ?? 0);
   const family = await getCurrentFamily();
   if (!family) redirect("/onboarding");
@@ -90,6 +91,11 @@ export default async function PlanPage({
               Skipped {skippedCount}{" "}
               {skippedCount === 1 ? "ingredient" : "ingredients"} already in
               your pantry{pantry ? `: ${pantry}` : ""}.
+            </p>
+          )}
+          {homemade && (
+            <p className="mt-1 text-emerald-800/80">
+              Homemade, not added: {homemade}.
             </p>
           )}
         </div>

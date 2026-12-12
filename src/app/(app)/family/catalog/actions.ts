@@ -18,6 +18,7 @@ export async function updateIngredient(formData: FormData) {
       name,
       location_id: String(formData.get("location_id") || "") || null,
       notes: String(formData.get("notes") || "").trim() || null,
+      recipe_id: String(formData.get("recipe_id") || "") || null,
     })
     .eq("id", id);
 

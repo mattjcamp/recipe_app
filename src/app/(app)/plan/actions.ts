@@ -76,22 +76,37 @@ export async function addPlanToGroceryList() {
   ] as string[];
   const ingMap = new Map<
     string,
-    { name: string; default_unit: string | null; location_id: string | null }
+    {
+      name: string;
+      default_unit: string | null;
+      location_id: string | null;
+      recipe_id: string | null;
+    }
   >();
   if (ingredientIds.length > 0) {
     const { data: ings } = await supabase
       .from("ingredients")
-      .select("id, name, default_unit, location_id")
+      .select("id, name, default_unit, location_id, recipe_id")
       .in("id", ingredientIds);
     for (const i of ings ?? [])
       ingMap.set(i.id, {
         name: i.name,
         default_unit: i.default_unit,
+        recipe_id: i.recipe_id,
         location_id: i.location_id,
       });
   }
 
+  // Homemade items (catalog items made from a recipe) are cooked, not
+  // bought, so they never go on the grocery list.
+  const homemade = new Set<string>();
+  for (const r of recIngs ?? []) {
+    const cat = r.ingredient_id ? ingMap.get(r.ingredient_id) : undefined;
+    if (cat?.recipe_id) homemade.add(cat.name);
+  }
+
   const candidates: Candidate[] = (recIngs ?? [])
+    .filter((r) => !(r.ingredient_id && ingMap.get(r.ingredient_id)?.recipe_id))
     .filter((r) => (r.free_text ?? "").trim() || r.ingredient_id)
     .map((r) => {
       const cat = r.ingredient_id ? ingMap.get(r.ingredient_id) : undefined;
@@ -181,5 +196,6 @@ export async function addPlanToGroceryList() {
     params.set("skipped", String(names.length));
     params.set("pantry", skippedLabel);
   }
+  if (homemade.size > 0) params.set("homemade", [...homemade].sort().join(", "));
   redirect("/plan?" + params.toString());
 }

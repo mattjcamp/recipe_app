@@ -45,6 +45,13 @@ export default async function CatalogItemPage({
     .order("created_at", { ascending: true });
   const locations = (locData as Location[]) ?? [];
 
+  const { data: recipeRows } = await supabase
+    .from("recipes")
+    .select("id, title")
+    .order("title", { ascending: true });
+  const recipeList = (recipeRows as { id: string; title: string }[]) ?? [];
+  const madeFrom = recipeList.find((r) => r.id === ing.recipe_id) ?? null;
+
   const [{ data: usedIn }, { data: listRows }, { data: others }] = await Promise.all([
     supabase
       .from("recipe_ingredients")
@@ -94,6 +101,19 @@ export default async function CatalogItemPage({
         </div>
       )}
 
+      {madeFrom && (
+        <Link
+          href={`/recipes/${madeFrom.id}`}
+          className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-3 hover:border-emerald-300"
+        >
+          <span className="min-w-0">
+            <span className="block text-xs text-slate-500">Made from recipe</span>
+            <span className="block truncate font-medium">📖 {madeFrom.title}</span>
+          </span>
+          <span className="text-slate-300">›</span>
+        </Link>
+      )}
+
       <form action={updateIngredient} className="flex flex-col gap-4">
         <input type="hidden" name="id" value={ing.id} />
         <ItemFields
@@ -107,6 +127,24 @@ export default async function CatalogItemPage({
           locations={locations}
           hideAmount
         />
+        <label className="flex flex-col gap-1">
+          <span className="text-sm font-medium text-slate-600">Made from a recipe</span>
+          <select
+            name="recipe_id"
+            defaultValue={ing.recipe_id ?? ""}
+            className="rounded-lg border border-slate-300 px-3 py-2"
+          >
+            <option value="">— No, it&apos;s bought —</option>
+            {recipeList.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.title}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-slate-400">
+            Homemade items aren&apos;t added to the grocery list from the meal plan.
+          </span>
+        </label>
         <button className="rounded-lg bg-emerald-600 px-3 py-2 font-medium text-white hover:bg-emerald-700">
           Save
         </button>

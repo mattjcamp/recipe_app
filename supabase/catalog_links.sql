@@ -338,3 +338,10 @@ create unique index if not exists ingredients_family_item_key
 
 -- 6. Items have exactly one name: clear any stored aliases.
 update ingredients set aliases = '{}' where cardinality(coalesce(aliases, '{}')) > 0;
+
+-- 7. Homemade items: a catalog item can be made from a recipe (pizza dough,
+--    stock…). The meal plan never puts these on the grocery list. Deferred so
+--    a backup restore can insert ingredients before recipes.
+alter table ingredients add column if not exists recipe_id uuid
+  references recipes(id) on delete set null deferrable initially deferred;
+create index if not exists ingredients_recipe_id_idx on ingredients (recipe_id);

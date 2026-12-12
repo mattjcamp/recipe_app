@@ -51,6 +51,46 @@ async function findOrCreate(
   return { ok: true, item: data as LinkedItem };
 }
 
+// Promote an item someone typed onto a grocery list into the Item Catalog:
+// create the catalog item (or reuse the one with that name), give it the
+// entry's notes, location and photo where it has none, and link the entry.
+export async function addListItemToCatalog(input: {
+  itemId: string;
+  name: string;
+  notes: string | null;
+  location_id: string | null;
+  image_path: string | null;
+}): Promise<LinkResult> {
+  const family = await getCurrentFamily();
+  if (!family) return { ok: false, message: "No family." };
+  const supabase = await createClient();
+  const res = await findOrCreate(supabase, family.familyId, input.name);
+  if (!res.ok) return res;
+
+  const { data: cur } = await supabase
+    .from("ingredients")
+    .select("notes, location_id, image_path")
+    .eq("id", res.item.id)
+    .maybeSingle();
+  const fill: Record<string, string> = {};
+  if (!cur?.notes && input.notes?.trim()) fill.notes = input.notes.trim();
+  if (!cur?.location_id && input.location_id) fill.location_id = input.location_id;
+  if (!cur?.image_path && input.image_path) fill.image_path = input.image_path;
+  if (Object.keys(fill).length) {
+    await supabase.from("ingredients").update(fill).eq("id", res.item.id);
+  }
+
+  await supabase
+    .from("grocery_list_items")
+    .update({ ingredient_id: res.item.id })
+    .eq("id", input.itemId);
+
+  revalidatePath("/family/catalog", "layout");
+  revalidatePath("/lists", "layout");
+  revalidatePath("/pantry");
+  return res;
+}
+
 /** Create a catalog item (or return the existing one with that name). */
 export async function ensureIngredient(name: string): Promise<LinkResult> {
   const family = await getCurrentFamily();

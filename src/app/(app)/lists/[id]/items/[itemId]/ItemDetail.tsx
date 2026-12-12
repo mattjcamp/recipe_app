@@ -321,14 +321,7 @@ export default function ItemDetail({
         moveTarget={moveTarget}
         itemId={item.id}
         listId={listId}
-        defaults={{
-          name: item.free_text,
-          quantity: item.quantity,
-          unit: item.unit,
-          location_id: item.location_id,
-          notes: item.notes,
-        }}
-        locations={locations}
+        item={item}
       />
     </>
   );

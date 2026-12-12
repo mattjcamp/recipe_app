@@ -105,15 +105,6 @@ export default async function PlanPage({
         </p>
       )}
 
-      {/* Server action: needs a round trip, so it's hidden rather than left
-          looking tappable on a cached page with no connection. */}
-      <OnlineOnly>
-        <form action={addPlanToGroceryList} className="mb-4">
-          <button className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700">
-            Add this week&apos;s ingredients to grocery list
-          </button>
-        </form>
-      </OnlineOnly>
 
       <PlanWeek
         familyId={family.familyId}
@@ -131,6 +122,16 @@ export default async function PlanPage({
         }
         recipeThumbs={recipeThumbs}
       />
+
+      {/* Server action: needs a round trip, so it's hidden rather than left
+          looking tappable on a cached page with no connection. */}
+      <OnlineOnly>
+        <form action={addPlanToGroceryList} className="mt-6">
+          <button className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700">
+            Add this week&apos;s ingredients to grocery list
+          </button>
+        </form>
+      </OnlineOnly>
     </div>
   );
 }

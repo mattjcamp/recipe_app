@@ -21,9 +21,6 @@ export default async function CatalogPage() {
 
   return (
     <div>
-      <Link href="/family" className="text-sm text-slate-500">
-        ← Family
-      </Link>
       <h1 className="mb-1 mt-1 text-xl font-semibold">Item catalog</h1>
       <p className="mb-4 text-sm text-slate-500">
         The one list of items shared by recipes, the pantry, and grocery lists.

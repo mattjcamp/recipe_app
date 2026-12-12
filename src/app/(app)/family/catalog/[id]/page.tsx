@@ -76,9 +76,6 @@ export default async function CatalogItemPage({
 
   return (
     <div>
-      <Link href="/family/catalog" className="text-sm text-slate-500">
-        ← Catalog
-      </Link>
       <h1 className="mb-4 mt-1 text-xl font-semibold">Catalog item</h1>
 
       {error && (

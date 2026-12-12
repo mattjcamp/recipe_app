@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentFamily } from "@/lib/family";
 import { loadPickerCatalog, loadUnlinkedGroups } from "@/lib/unlinked";
@@ -16,9 +15,6 @@ export default async function CatalogReviewPage() {
 
   return (
     <div>
-      <Link href="/family/catalog" className="text-sm text-slate-500">
-        ← Catalog
-      </Link>
       <h1 className="mb-1 mt-1 text-xl font-semibold">Link recipe ingredients</h1>
       <p className="mb-4 text-sm text-slate-500">
         {groups.length === 0

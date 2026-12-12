@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Recipe, RecipeIngredient } from "@/lib/database.types";
@@ -35,9 +34,6 @@ export default async function RecipeIngredientDetailPage({
 
   return (
     <div>
-      <Link href={`/recipes/${recipeId}/edit`} className="text-sm text-slate-500">
-        ← Back to {r.title}
-      </Link>
       <h1 className="mb-4 mt-1 text-xl font-semibold">Ingredient details</h1>
 
       {error && (

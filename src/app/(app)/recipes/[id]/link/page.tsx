@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadPickerCatalog, loadUnlinkedGroups } from "@/lib/unlinked";
@@ -25,9 +24,6 @@ export default async function RecipeLinkPage({
 
   return (
     <div>
-      <Link href={`/recipes/${id}`} className="text-sm text-slate-500">
-        ← Back to {recipe.title}
-      </Link>
       <h1 className="mb-1 mt-1 text-xl font-semibold">Link ingredients</h1>
       <p className="mb-4 text-sm text-slate-500">
         Match each ingredient to the item in your catalog so the pantry and

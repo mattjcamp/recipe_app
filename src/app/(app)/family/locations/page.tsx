@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentFamily } from "@/lib/family";
@@ -17,9 +16,6 @@ export default async function LocationsPage() {
 
   return (
     <div>
-      <Link href="/family" className="text-sm text-slate-500">
-        ← Family
-      </Link>
       <h1 className="mb-1 mt-1 text-xl font-semibold">Locations</h1>
       <p className="mb-4 text-sm text-slate-500">
         Define store / aisle locations once, then attach them to items so your

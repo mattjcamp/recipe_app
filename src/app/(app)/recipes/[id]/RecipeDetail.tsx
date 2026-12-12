@@ -234,9 +234,6 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   if (recipe === null) {
     return (
       <div>
-        <Link href="/recipes" className="text-sm text-slate-500">
-          ← All recipes
-        </Link>
         <p className="mt-4 text-sm text-slate-500">
           {online
             ? "This recipe no longer exists."
@@ -253,10 +250,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <Link href="/recipes" className="text-sm text-slate-500">
-          ← All recipes
-        </Link>
+      <div className="flex items-center justify-end">
         {online ? (
           <Link
             href={`/recipes/${r.id}/edit`}

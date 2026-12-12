@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import type { PickerItem } from "@/components/ItemPicker";
 import RecipeForm from "@/components/RecipeForm";
@@ -18,9 +17,6 @@ export default async function NewRecipePage({
 
   return (
     <div>
-      <Link href="/recipes" className="text-sm text-slate-500">
-        ← All recipes
-      </Link>
       <h1 className="mb-4 mt-1 text-xl font-semibold">New recipe</h1>
 
       {error && (

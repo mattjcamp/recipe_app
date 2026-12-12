@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentFamily } from "@/lib/family";
@@ -19,9 +18,6 @@ export default async function ManageListsPage() {
 
   return (
     <div>
-      <Link href="/family" className="text-sm text-slate-500">
-        ← Family
-      </Link>
       <h1 className="mb-1 mt-1 text-xl font-semibold">Grocery lists</h1>
       <p className="mb-4 text-sm text-slate-500">
         Create lists and star one as the favorite — that&apos;s the list shown on

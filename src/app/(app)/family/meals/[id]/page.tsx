@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Meal, Recipe } from "@/lib/database.types";
@@ -76,9 +75,6 @@ export default async function MealDetailPage({
 
   return (
     <div>
-      <Link href="/family/meals" className="text-sm text-slate-500">
-        ← Meals
-      </Link>
       <h1 className="mb-4 mt-1 text-xl font-semibold">{m.name}</h1>
 
       <MealEditor

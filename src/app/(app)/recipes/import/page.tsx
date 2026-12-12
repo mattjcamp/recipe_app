@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import type { PickerItem } from "@/components/ItemPicker";
 import ImportRecipe from "./ImportRecipe";
@@ -12,9 +11,6 @@ export default async function ImportRecipePage() {
 
   return (
     <div>
-      <Link href="/recipes" className="text-sm text-slate-500">
-        ← All recipes
-      </Link>
       <h1 className="mb-1 mt-1 text-xl font-semibold">Import a recipe</h1>
       <p className="mb-4 text-sm text-slate-500">
         Paste a recipe link and we&apos;ll try to pull in the ingredients and

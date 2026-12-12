@@ -1,4 +1,3 @@
-import Link from "next/link";
 import ItemDetail from "./ItemDetail";
 
 // Thin shell only — no server-side data fetch, so the route renders from the
@@ -13,9 +12,6 @@ export default async function ItemDetailPage({
 
   return (
     <div>
-      <Link href={`/lists/${listId}`} className="text-sm text-slate-500">
-        ← Back to list
-      </Link>
       <h1 className="mb-4 mt-1 text-xl font-semibold">Item details</h1>
 
       <ItemDetail listId={listId} itemId={itemId} />

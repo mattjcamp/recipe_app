@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Recipe, RecipeIngredient } from "@/lib/database.types";
 import RecipeItemForm from "./RecipeItemForm";
+import RowLinker from "./RowLinker";
+import { loadPickerCatalog } from "@/lib/unlinked";
 
 export default async function RecipeIngredientDetailPage({
   params,
@@ -28,6 +30,8 @@ export default async function RecipeIngredientDetailPage({
   if (!recipe || !ingredient) notFound();
   const r = recipe as Pick<Recipe, "id" | "title">;
   const ing = ingredient as RecipeIngredient;
+  const catalog = await loadPickerCatalog();
+  const current = catalog.find((c) => c.id === ing.ingredient_id) ?? null;
 
   return (
     <div>
@@ -41,6 +45,14 @@ export default async function RecipeIngredientDetailPage({
           {error}
         </p>
       )}
+
+      <RowLinker
+        key={current?.id ?? "none"}
+        rowId={ing.id}
+        text={ing.free_text ?? ""}
+        current={current}
+        catalog={catalog}
+      />
 
       <RecipeItemForm
         recipeId={recipeId}

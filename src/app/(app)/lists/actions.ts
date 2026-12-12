@@ -48,8 +48,6 @@ export async function addItem(formData: FormData) {
       .eq("id", ingredientId)
       .maybeSingle();
     if (ing) {
-      unit = unit ?? ing.default_unit ?? null;
-      quantity = ing.quantity ?? null;
       notes = ing.notes ?? null;
       imagePath = ing.image_path ?? null;
       locationId = ing.location_id ?? null;

@@ -50,14 +50,21 @@ export default function RecipeItemFields({
       </div>
 
       <label className="flex flex-col gap-1">
-        <span className="text-sm font-medium text-slate-600">Notes</span>
+        <span className="text-sm font-medium text-slate-600">
+          Note for this recipe
+        </span>
         <textarea
           name="notes"
           rows={4}
           defaultValue={defaults.notes ?? ""}
-          placeholder="Prep notes, substitutions…"
+          placeholder="e.g. melted and slightly cooled"
           className="rounded-lg border border-slate-300 px-3 py-2"
         />
+        <span className="text-xs text-slate-400">
+          Shows only in this recipe. The item&apos;s general note (brands,
+          substitutions) lives in the Item Catalog and appears on lists and the
+          pantry.
+        </span>
       </label>
     </>
   );

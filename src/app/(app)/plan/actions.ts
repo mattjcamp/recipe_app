@@ -76,15 +76,16 @@ export async function addPlanToGroceryList() {
   ] as string[];
   const ingMap = new Map<
     string,
-    { default_unit: string | null; location_id: string | null }
+    { name: string; default_unit: string | null; location_id: string | null }
   >();
   if (ingredientIds.length > 0) {
     const { data: ings } = await supabase
       .from("ingredients")
-      .select("id, default_unit, location_id")
+      .select("id, name, default_unit, location_id")
       .in("id", ingredientIds);
     for (const i of ings ?? [])
       ingMap.set(i.id, {
+        name: i.name,
         default_unit: i.default_unit,
         location_id: i.location_id,
       });
@@ -96,8 +97,10 @@ export async function addPlanToGroceryList() {
       const cat = r.ingredient_id ? ingMap.get(r.ingredient_id) : undefined;
       return {
         ingredient_id: r.ingredient_id,
-        name: r.free_text ?? "",
-        unit: r.unit ?? cat?.default_unit ?? null,
+        // A linked ingredient goes on the list under its catalog name, so
+        // "Garlic Cloves" from one recipe and "Garlic" from another are one item.
+        name: cat?.name ?? r.free_text ?? "",
+        unit: r.unit ?? null,
         location_id: cat?.location_id ?? null,
         // Reflect the recipe amount; fall back to 1 when it's missing or not
         // a plain number (e.g. "to taste").

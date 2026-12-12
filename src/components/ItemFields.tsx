@@ -17,9 +17,11 @@ export type ItemFieldDefaults = {
 export default function ItemFields({
   defaults,
   locations,
+  hideAmount = false,
 }: {
   defaults: ItemFieldDefaults;
   locations: Location[];
+  hideAmount?: boolean; // grocery/pantry items: quantity + unit belong to recipes
 }) {
   return (
     <>
@@ -33,6 +35,7 @@ export default function ItemFields({
         />
       </label>
 
+      {!hideAmount && (
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">
           <span className="text-sm font-medium text-slate-600">Quantity</span>
@@ -56,6 +59,7 @@ export default function ItemFields({
           />
         </label>
       </div>
+      )}
 
       <label className="flex flex-col gap-1">
         <span className="text-sm font-medium text-slate-600">Location</span>

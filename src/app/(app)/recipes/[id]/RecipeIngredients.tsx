@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { RecipeIngredient } from "@/lib/database.types";
 import { scaleQuantityText } from "@/lib/quantity";
+import { itemKey } from "@/lib/itemKey";
 
 const THIRD = 1 / 3;
 const FACTORS = [THIRD, 0.5, 1, 1.5, 2, 3];
@@ -31,8 +32,10 @@ function formatFactor(f: number) {
 
 export default function RecipeIngredients({
   ings,
+  names = {},
 }: {
   ings: RecipeIngredient[];
+  names?: Record<string, string>; // catalog item id → its name
 }) {
   const [preset, setPreset] = useState(1);
   const [custom, setCustom] = useState("");
@@ -112,8 +115,27 @@ export default function RecipeIngredients({
           const measure = [qty, ing.unit].filter(Boolean).join(" ");
           return (
             <div key={ing.id} className="pl-1">
-              • {ing.free_text}
+              •{" "}
+              {!ing.ingredient_id && (
+                <span
+                  className="text-amber-500"
+                  title="Not linked to a catalog item"
+                  aria-label="Not linked to a catalog item"
+                >
+                  ⚠{" "}
+                </span>
+              )}
+              {(ing.ingredient_id && names[ing.ingredient_id]) || ing.free_text}
               {measure && `, ${measure}`}
+              {/* Safety net: a linked line whose amount lives only in its
+                  wording still shows that wording, so nothing is hidden. */}
+              {ing.ingredient_id &&
+                names[ing.ingredient_id] &&
+                !measure &&
+                !ing.note &&
+                itemKey(ing.free_text) !== itemKey(names[ing.ingredient_id]) && (
+                  <span className="text-slate-400"> — {ing.free_text}</span>
+                )}
               {ing.note && (
                 <span className="text-slate-400"> ({ing.note})</span>
               )}

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Recipe, RecipeIngredient, Ingredient } from "@/lib/database.types";
+import type { Recipe, RecipeIngredient } from "@/lib/database.types";
+import type { PickerItem } from "@/components/ItemPicker";
 import RecipeForm from "@/components/RecipeForm";
 import type { RecipeIngredientRow } from "@/components/RecipeIngredientsEditor";
 import { updateRecipe } from "../../actions";
@@ -35,7 +36,7 @@ export default async function EditRecipePage({
       .order("sort_order", { ascending: true }),
     supabase
       .from("ingredients")
-      .select("id, name, default_unit")
+      .select("id, name, default_unit, aliases")
       .order("name", { ascending: true }),
   ]);
 
@@ -76,7 +77,7 @@ export default async function EditRecipePage({
           }}
           ingredientRows={ingredientRows}
           catalog={
-            (catalog as Pick<Ingredient, "id" | "name" | "default_unit">[]) ??
+            (catalog as PickerItem[]) ??
             []
           }
         />

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { Recipe, RecipeIngredient } from "@/lib/database.types";
+import type { Ingredient, Recipe, RecipeIngredient } from "@/lib/database.types";
+import { idbBulkPut, idbGetAll } from "@/lib/offline/idb";
 import { useOnline } from "@/lib/useOnline";
 import {
   QUERY_TIMEOUT_MS,
@@ -80,6 +81,30 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   const [photoReady, setPhotoReady] = useState(false);
   const [familyId, setFamilyId] = useState<string>("");
   const [familySlug, setFamilySlug] = useState<string | null>(null);
+  // Catalog item names (cached locally so they show offline too).
+  const [names, setNames] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    const apply = (rows: Pick<Ingredient, "id" | "name">[]) => {
+      if (active && rows.length)
+        setNames(Object.fromEntries(rows.map((r) => [r.id, r.name])));
+    };
+    (async () => {
+      apply(await idbGetAll<Ingredient>("ingredients"));
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const { data, error } = await withDeadline((signal) =>
+        createClient().from("ingredients").select("*").abortSignal(signal),
+      );
+      if (!error && data) {
+        await idbBulkPut("ingredients", data as Ingredient[]);
+        apply(data as Ingredient[]);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [recipeId, online]);
 
   useEffect(() => {
     let active = true;
@@ -222,6 +247,9 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   }
 
   const r = recipe;
+  const unlinked = ings.filter(
+    (i) => !i.is_heading && !i.ingredient_id && (i.free_text ?? "").trim(),
+  ).length;
 
   return (
     <div>
@@ -286,10 +314,25 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
 
       <section className="mb-6">
         <h2 className="mb-2 font-semibold">Ingredients</h2>
+        {unlinked > 0 && (
+          <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            ⚠ {unlinked === 1 ? "1 ingredient isn't" : `${unlinked} ingredients aren't`}{" "}
+            linked to a catalog item, so the pantry and grocery list can&apos;t
+            match {unlinked === 1 ? "it" : "them"}.{" "}
+            {online && (
+              <Link
+                href={`/recipes/${r.id}/link`}
+                className="font-medium text-amber-900 underline"
+              >
+                Link {unlinked === 1 ? "it" : "them"}
+              </Link>
+            )}
+          </div>
+        )}
         {ings.length === 0 ? (
           <p className="text-sm text-slate-500">No ingredients listed.</p>
         ) : (
-          <RecipeIngredients ings={ings} />
+          <RecipeIngredients ings={ings} names={names} />
         )}
       </section>
 

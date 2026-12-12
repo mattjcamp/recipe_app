@@ -66,11 +66,13 @@ export default async function ListDetail({ listId }: { listId: string }) {
       />
 
       <ListItems
+        catalog={(catalog as Ingredient[]) ?? []}
         listId={listId}
         initialItems={(items as GroceryListItem[]) ?? []}
         locations={locations}
         moveTargetListId={pantry?.id}
         moveLabel={pantry ? "Move checked items → Pantry" : undefined}
+        cart={isGrocery}
       />
     </div>
   );

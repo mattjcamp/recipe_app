@@ -1,4 +1,4 @@
-import type { Ingredient } from "@/lib/database.types";
+import type { PickerItem } from "./ItemPicker";
 import RecipeIngredientsEditor, {
   type RecipeIngredientRow,
 } from "./RecipeIngredientsEditor";
@@ -27,7 +27,7 @@ export default function RecipeForm({
 }: {
   defaults?: RecipeFormDefaults;
   ingredientRows: RecipeIngredientRow[];
-  catalog: Pick<Ingredient, "id" | "name" | "default_unit">[];
+  catalog: PickerItem[];
   recipeId?: string;
 }) {
   return (

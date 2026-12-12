@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import type { Ingredient } from "@/lib/database.types";
+import { findItem, itemKey } from "@/lib/itemKey";
+import { ensureIngredient } from "@/app/(app)/family/catalog/linkActions";
+import ItemPicker, { type PickChoice, type PickerItem } from "./ItemPicker";
 
 export type RecipeIngredientRow = {
   id?: string | null; // persisted recipe_ingredients.id (null for unsaved rows)
@@ -14,7 +16,24 @@ export type RecipeIngredientRow = {
   is_heading?: boolean;
 };
 
-type CatalogItem = Pick<Ingredient, "id" | "name" | "default_unit">;
+type CatalogItem = PickerItem;
+
+// Markdown editing rebuilds every row from text; keep each row's catalog link
+// when its wording is unchanged so manual links aren't lost.
+function carryLinks(
+  next: RecipeIngredientRow[],
+  prev: RecipeIngredientRow[],
+): RecipeIngredientRow[] {
+  const byName = new Map<string, RecipeIngredientRow>();
+  for (const r of prev) {
+    if (!r.is_heading && r.ingredient_id) byName.set(r.name.trim().toLowerCase(), r);
+  }
+  return next.map((r) => {
+    if (r.is_heading) return r;
+    const old = byName.get(r.name.trim().toLowerCase());
+    return old ? { ...r, ingredient_id: old.ingredient_id, id: r.id ?? old.id } : r;
+  });
+}
 
 // One ingredient per line. Headings start with "#". Ingredients read
 // "name, quantity unit (note)" — matching how they show on the recipe.
@@ -99,7 +118,7 @@ function markdownToRows(text: string): RecipeIngredientRow[] {
 // `ingredients_json` field so the recipe server action can persist the rows.
 export default function RecipeIngredientsEditor({
   initial,
-  catalog,
+  catalog: initialCatalog,
   recipeId,
 }: {
   initial: RecipeIngredientRow[];
@@ -107,6 +126,11 @@ export default function RecipeIngredientsEditor({
   recipeId?: string;
 }) {
   const [rows, setRows] = useState<RecipeIngredientRow[]>(initial);
+  const [catalog, setCatalog] = useState<CatalogItem[]>(initialCatalog);
+  const [linking, setLinking] = useState<number | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const byId = useMemo(() => new Map(catalog.map((c) => [c.id, c])), [catalog]);
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"list" | "markdown">("list");
@@ -116,7 +140,13 @@ export default function RecipeIngredientsEditor({
   const matches = useMemo(() => {
     const q = text.trim().toLowerCase();
     if (!q) return [];
-    return catalog.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 6);
+    return catalog
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          (c.aliases ?? []).some((a) => a.toLowerCase().includes(q)),
+      )
+      .slice(0, 6);
   }, [text, catalog]);
 
   function addRow(name: string, ingredientId: string | null, unit: string) {
@@ -135,7 +165,37 @@ export default function RecipeIngredientsEditor({
   }
   function remove(i: number) {
     setRows((r) => r.filter((_, idx) => idx !== i));
+    setLinking(null);
   }
+
+  async function pickLink(i: number, choice: PickChoice) {
+    setLinkError(null);
+    if ("ingredientId" in choice) {
+      update(i, { ingredient_id: choice.ingredientId });
+      setLinking(null);
+      return;
+    }
+    setLinkBusy(true);
+    const res = await ensureIngredient(choice.newName);
+    setLinkBusy(false);
+    if (!res.ok) {
+      setLinkError(res.message);
+      return;
+    }
+    setCatalog((c) => (c.some((x) => x.id === res.item.id) ? c : [...c, res.item]));
+    update(i, { ingredient_id: res.item.id });
+    setLinking(null);
+  }
+
+  // The catalog item a row points at: its explicit link, or the item its
+  // wording will auto-link to when saved.
+  function linkFor(row: RecipeIngredientRow) {
+    if (row.ingredient_id) return byId.get(row.ingredient_id) ?? null;
+    return findItem(row.name, catalog) ?? null;
+  }
+  const unlinkedCount = rows.filter(
+    (r) => !r.is_heading && r.name.trim() && !linkFor(r),
+  ).length;
   function addHeading() {
     setRows((r) => [...r, { ingredient_id: null, name: "", quantity: "", unit: "", is_heading: true }]);
   }
@@ -152,16 +212,17 @@ export default function RecipeIngredientsEditor({
   function enterMarkdown() {
     setMd(rowsToMarkdown(rows));
     setOpen(false);
+    setLinking(null);
     setMode("markdown");
   }
   function exitMarkdown() {
-    setRows(markdownToRows(md));
+    setRows((prev) => carryLinks(markdownToRows(md), prev));
     setMode("list");
   }
   function onMarkdownChange(value: string) {
     // Keep rows in sync as the user types so the hidden field stays current.
     setMd(value);
-    setRows(markdownToRows(value));
+    setRows((prev) => carryLinks(markdownToRows(value), prev));
   }
 
   return (
@@ -223,15 +284,10 @@ export default function RecipeIngredientsEditor({
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => addRow(m.name, m.id, m.default_unit ?? "")}
+                  onClick={() => addRow(m.name, m.id, "")}
                   className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-slate-50"
                 >
                   <span>{m.name}</span>
-                  {m.default_unit && (
-                    <span className="text-xs text-slate-400">
-                      {m.default_unit}
-                    </span>
-                  )}
                 </button>
               </li>
             ))}
@@ -241,15 +297,22 @@ export default function RecipeIngredientsEditor({
 
       {rows.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {rows.map((row, i) => (
+          {rows.map((row, i) => {
+            const link = row.is_heading ? null : linkFor(row);
+            const showName =
+              link && itemKey(link.name) !== itemKey(row.name) ? link.name : null;
+            return (
             <li
               key={i}
-              className={`flex items-center gap-2 rounded-lg border px-2 py-2 ${
+              className={`rounded-lg border px-2 py-2 ${
                 row.is_heading
                   ? "border-slate-200 bg-slate-100"
-                  : "border-slate-200 bg-white"
+                  : link || !row.name.trim()
+                    ? "border-slate-200 bg-white"
+                    : "border-amber-300 bg-white"
               }`}
             >
+             <div className="flex items-center gap-2">
               {row.is_heading ? (
                 <input
                   value={row.name}
@@ -259,7 +322,26 @@ export default function RecipeIngredientsEditor({
                 />
               ) : (
                 <>
-                  <span className="flex-1 truncate text-sm">{row.name}</span>
+                  <span className="min-w-0 flex-1 text-sm">
+                    <span className="block truncate">{link ? link.name : row.name}</span>
+                    {showName && (
+                      <span className="block truncate text-xs text-slate-400">
+                        recipe says “{row.name}”
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setLinking(linking === i ? null : i)}
+                      className={`block max-w-full truncate text-left text-xs ${
+                        link
+                          ? "text-emerald-700 hover:underline"
+                          : "font-medium text-amber-600 hover:underline"
+                      }`}
+                      title={link ? "Change catalog item" : "Link to a catalog item"}
+                    >
+                      {link ? "✓ catalog item · change" : "⚠ Not in catalog — link"}
+                    </button>
+                  </span>
                   <input
                     value={row.quantity}
                     onChange={(e) => update(i, { quantity: e.target.value })}
@@ -309,9 +391,32 @@ export default function RecipeIngredientsEditor({
               >
                 ✕
               </button>
+             </div>
+              {linking === i && !row.is_heading && (
+                <div className="mt-2 border-t border-slate-100 pt-2">
+                  {linkError && (
+                    <p className="mb-2 text-xs text-red-600">{linkError}</p>
+                  )}
+                  <ItemPicker
+                    text={row.name}
+                    catalog={catalog}
+                    currentId={link?.id}
+                    busy={linkBusy}
+                    onPick={(c) => pickLink(i, c)}
+                  />
+                </div>
+              )}
             </li>
-          ))}
+            );
+          })}
         </ul>
+      )}
+      {unlinkedCount > 0 && (
+        <p className="mt-2 text-xs text-amber-700">
+          ⚠ {unlinkedCount} ingredient{unlinkedCount === 1 ? " isn't" : "s aren't"} in
+          the catalog yet. Tap “link” to match {unlinkedCount === 1 ? "it" : "each"} to
+          an item, or save and link later.
+        </p>
       )}
 
       <button

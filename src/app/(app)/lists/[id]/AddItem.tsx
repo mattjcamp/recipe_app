@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GroceryListItem, Ingredient } from "@/lib/database.types";
+import { catalogMap, lookOf } from "@/lib/itemDisplay";
 import { idbBulkPut } from "@/lib/offline/idb";
 import {
   addItem as storeAdd,
@@ -63,13 +64,14 @@ export default function AddItem({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pantryId]);
 
+  const cat = useMemo(() => catalogMap(catalog), [catalog]);
   const pantryMatches = useMemo(() => {
     const q = text.trim().toLowerCase();
     if (!q || !pantryId) return [];
     return pantryItems
-      .filter((i) => (i.free_text ?? "").toLowerCase().includes(q))
+      .filter((i) => lookOf(i, cat).name.toLowerCase().includes(q))
       .slice(0, 6);
-  }, [text, pantryItems, pantryId]);
+  }, [text, pantryItems, pantryId, cat]);
 
   const matches = useMemo(() => {
     const q = text.trim().toLowerCase();
@@ -140,7 +142,7 @@ export default function AddItem({
                 onClick={() => takeFromPantry(p)}
                 className="flex w-full items-center justify-between bg-amber-50 px-3 py-2 text-left hover:bg-amber-100"
               >
-                <span>{p.free_text}</span>
+                <span>{lookOf(p, cat).name}</span>
                 <span className="text-xs text-amber-600">
                   move from pantry →
                 </span>
@@ -157,15 +159,10 @@ export default function AddItem({
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => submit(m.name, m.id, m.default_unit ?? null)}
+                onClick={() => submit(m.name, m.id, null)}
                 className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-slate-50"
               >
                 <span>{m.name}</span>
-                {m.default_unit && (
-                  <span className="text-xs text-slate-400">
-                    {m.default_unit}
-                  </span>
-                )}
               </button>
             </li>
           ))}

@@ -84,6 +84,7 @@ export interface Ingredient {
   notes: string | null;
   image_path: string | null;
   location_id: string | null;
+  aliases: string[] | null; // other wordings that mean this item
 }
 
 export interface Recipe {

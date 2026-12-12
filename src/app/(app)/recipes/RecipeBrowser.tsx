@@ -28,6 +28,7 @@ export type RecipeListItem = {
   thumb: string | null;
   ingredients: string; // lowercased, space-joined ingredient names for search
   pinned: boolean;
+  unlinked: number; // ingredient lines not linked to a catalog item
 };
 
 // Fold the three cached tables into the flat shape the list renders from.
@@ -37,11 +38,14 @@ function toListItems(
   thumbs: Record<string, string>,
 ): RecipeListItem[] {
   const byRecipe = new Map<string, string[]>();
+  const unlinked = new Map<string, number>();
   for (const row of ingredients) {
     if (row.is_heading || !row.free_text) continue;
     const arr = byRecipe.get(row.recipe_id) ?? [];
     arr.push(row.free_text);
     byRecipe.set(row.recipe_id, arr);
+    if (!row.ingredient_id)
+      unlinked.set(row.recipe_id, (unlinked.get(row.recipe_id) ?? 0) + 1);
   }
   return recipes.map((r) => ({
     id: r.id,
@@ -50,6 +54,7 @@ function toListItems(
     thumb: r.image_url ? thumbs[r.image_url] ?? null : null,
     ingredients: (byRecipe.get(r.id) ?? []).join(" ").toLowerCase(),
     pinned: r.is_pinned,
+    unlinked: unlinked.get(r.id) ?? 0,
   }));
 }
 
@@ -82,7 +87,17 @@ function RecipeCard({
             📖
           </div>
         )}
-        <p className="font-medium">{r.title}</p>
+        <p className="font-medium">
+          {r.title}
+          {r.unlinked > 0 && (
+            <span
+              className="ml-1.5 text-xs font-normal text-amber-600"
+              title={`${r.unlinked} ingredient(s) not linked to a catalog item`}
+            >
+              ⚠ {r.unlinked}
+            </span>
+          )}
+        </p>
       </Link>
       <button
         type="button"

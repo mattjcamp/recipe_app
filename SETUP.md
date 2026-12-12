@@ -10,6 +10,9 @@ Supabase.
    - `seed.sql` — starter ingredient catalog
    - `storage.sql` — recipe-photos bucket + policies
    - `invites.sql` — secure accept/preview functions for family invites
+   - `catalog_links.sql` — one master item per thing: auto-links recipe,
+     pantry and list rows to the item catalog, aliases, merge (run after the
+     others; safe to re-run)
 3. Enable Realtime for `grocery_list_items` (Database → Replication, or it's on
    by default for the `supabase_realtime` publication — add the table if not).
 4. (Optional) In Auth settings, keep "Confirm email" on for production.

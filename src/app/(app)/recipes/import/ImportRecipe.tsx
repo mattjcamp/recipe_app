@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import RecipeForm from "@/components/RecipeForm";
-import type { Ingredient } from "@/lib/database.types";
+import type { PickerItem } from "@/components/ItemPicker";
 import { parseRecipeFromHtml, type ParsedRecipe } from "@/lib/recipeImport";
 import { createRecipe, importRecipeFromUrl } from "../actions";
 
 export default function ImportRecipe({
   catalog,
 }: {
-  catalog: Pick<Ingredient, "id" | "name" | "default_unit">[];
+  catalog: PickerItem[];
 }) {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);

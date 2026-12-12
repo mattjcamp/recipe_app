@@ -54,6 +54,7 @@ export default async function PantryPage() {
       <AddItem listId={pantry.id} catalog={(catalog as Ingredient[]) ?? []} />
 
       <ListItems
+        catalog={(catalog as Ingredient[]) ?? []}
         listId={pantry.id}
         initialItems={(items as GroceryListItem[]) ?? []}
         locations={locations}

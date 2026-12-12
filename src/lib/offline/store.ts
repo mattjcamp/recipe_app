@@ -10,6 +10,7 @@ import type {
 } from "@/lib/database.types";
 import { deadline, OP_TIMEOUT_MS } from "./deadline";
 import { syncPhotos } from "./photos";
+import { findItem } from "@/lib/itemKey";
 import {
   idbGetAll,
   idbGet,
@@ -155,14 +156,24 @@ export async function addItem(
     updated_at: now,
   };
 
-  // Inherit catalog defaults from the locally-cached ingredient.
+  // Typed names that match a catalog item (by name or alias) link to it right
+  // away, the same way the database will when this syncs.
+  if (!ingredientId) {
+    const match = findItem(name, await idbGetAll<Ingredient>("ingredients"));
+    if (match) {
+      ingredientId = match.id;
+      row = { ...row, ingredient_id: match.id };
+    }
+  }
+
+  // Inherit catalog defaults from the locally-cached ingredient, and show the
+  // item under its catalog name.
   if (ingredientId) {
     const ing = await idbGet<Ingredient>("ingredients", ingredientId);
     if (ing) {
       row = {
         ...row,
-        unit: row.unit ?? ing.default_unit ?? null,
-        quantity: ing.quantity ?? null,
+        free_text: ing.name,
         notes: ing.notes ?? null,
         image_path: ing.image_path ?? null,
         location_id: ing.location_id ?? null,
@@ -182,6 +193,21 @@ export async function updateItem(
   changes: Partial<GroceryListItem>,
 ): Promise<void> {
   const cur = await idbGet<GroceryListItem>("items", id);
+  // A new name re-matches the item against the catalog (mirrors the database
+  // trigger): a catalog match takes the catalog's name, anything else unlinks.
+  if (
+    cur &&
+    changes.free_text !== undefined &&
+    changes.free_text !== cur.free_text &&
+    changes.ingredient_id === undefined
+  ) {
+    const match = changes.free_text
+      ? findItem(changes.free_text, await idbGetAll<Ingredient>("ingredients"))
+      : undefined;
+    changes = match
+      ? { ...changes, ingredient_id: match.id, free_text: match.name }
+      : { ...changes, ingredient_id: null };
+  }
   if (cur) {
     await idbPut("items", {
       ...cur,

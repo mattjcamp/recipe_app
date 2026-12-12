@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import type { Ingredient } from "@/lib/database.types";
+import type { PickerItem } from "@/components/ItemPicker";
 import RecipeForm from "@/components/RecipeForm";
 import { createRecipe } from "../actions";
 
@@ -13,7 +13,7 @@ export default async function NewRecipePage({
   const supabase = await createClient();
   const { data: catalog } = await supabase
     .from("ingredients")
-    .select("id, name, default_unit")
+    .select("id, name, default_unit, aliases")
     .order("name", { ascending: true });
 
   return (
@@ -33,7 +33,7 @@ export default async function NewRecipePage({
         <RecipeForm
           ingredientRows={[]}
           catalog={
-            (catalog as Pick<Ingredient, "id" | "name" | "default_unit">[]) ??
+            (catalog as PickerItem[]) ??
             []
           }
         />

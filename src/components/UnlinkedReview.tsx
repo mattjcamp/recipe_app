@@ -35,7 +35,6 @@ export default function UnlinkedReview({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE);
-  const [thisOnly, setThisOnly] = useState<Record<string, boolean>>({});
 
   // Merge newly created items into the local catalog; the server refresh
   // brings the authoritative list.
@@ -53,7 +52,6 @@ export default function UnlinkedReview({
     const res = await linkWording({
       text: g.text,
       rowIds: g.rowIds,
-      applyAll: !thisOnly[g.key],
       ...choice,
     });
     setBusyKey(null);
@@ -126,18 +124,6 @@ export default function UnlinkedReview({
               busy={busyKey === g.key}
               onPick={(c) => pick(g, c)}
             />
-            {scope === "recipe" && (
-              <label className="mt-2 flex items-center gap-2 text-xs text-slate-500">
-                <input
-                  type="checkbox"
-                  checked={!!thisOnly[g.key]}
-                  onChange={(e) =>
-                    setThisOnly((t) => ({ ...t, [g.key]: e.target.checked }))
-                  }
-                />
-                Only in this recipe (don&apos;t remember “{g.text}” for other recipes)
-              </label>
-            )}
           </li>
         ))}
       </ul>

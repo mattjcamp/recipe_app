@@ -27,8 +27,7 @@ export default function CatalogManager({
     const list = q
       ? items.filter(
           (i) =>
-            i.name.toLowerCase().includes(q) ||
-            (i.aliases ?? []).some((a) => a.toLowerCase().includes(q)),
+            i.name.toLowerCase().includes(q),
         )
       : items;
     return [...list].sort((a, b) => a.name.localeCompare(b.name));
@@ -41,7 +40,7 @@ export default function CatalogManager({
     const key = itemKey(trimmed);
     const dupe = items.find(
       (i) =>
-        itemKey(i.name) === key || (i.aliases ?? []).some((a) => itemKey(a) === key),
+        itemKey(i.name) === key,
     );
     if (dupe) {
       setError(`"${trimmed}" is already in the catalog as "${dupe.name}".`);
@@ -106,15 +105,6 @@ export default function CatalogManager({
             >
               <span className="min-w-0">
                 <span className="block">{i.name}</span>
-                {query.trim() &&
-                  !i.name.toLowerCase().includes(query.trim().toLowerCase()) && (
-                    <span className="block truncate text-xs text-slate-400">
-                      also called{" "}
-                      {(i.aliases ?? []).find((a) =>
-                        a.toLowerCase().includes(query.trim().toLowerCase()),
-                      )}
-                    </span>
-                  )}
               </span>
               <span className="text-slate-300">›</span>
             </Link>

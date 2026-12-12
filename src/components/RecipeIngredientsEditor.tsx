@@ -142,9 +142,7 @@ export default function RecipeIngredientsEditor({
     if (!q) return [];
     return catalog
       .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          (c.aliases ?? []).some((a) => a.toLowerCase().includes(q)),
+        (c) => c.name.toLowerCase().includes(q),
       )
       .slice(0, 6);
   }, [text, catalog]);

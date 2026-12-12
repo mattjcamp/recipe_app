@@ -8,9 +8,8 @@
 --   * item_key(text)      — the normalized form two spellings are compared by
 --                            (case, punctuation, spacing and simple plurals
 --                            ignored). Mirrored in src/lib/itemKey.ts.
---   * ingredients.aliases — other wordings that mean this item (e.g. a
---                            recipe's "Garlic Cloves" → Garlic). Linking a
---                            recipe wording in the app adds it here.
+--   * ingredients.aliases — no longer used (always empty): items have exactly
+--                            one name. Kept only so older backups restore.
 --   * Auto-link triggers  — any row saved with a name and no ingredient_id is
 --                            linked to the item whose name or alias matches.
 --                            Pantry rows that match nothing create a new item
@@ -241,15 +240,9 @@ begin
   update pantry_items       set ingredient_id = t.id where ingredient_id = f.id;
   delete from ingredients where id = f.id;
 
-  -- Keep the merged item's name + aliases as aliases, and fill any defaults
-  -- the surviving item is missing.
+  -- Fill any details the surviving item is missing. Items have exactly one
+  -- name, so the merged item's name is not kept.
   update ingredients set
-    aliases = coalesce((
-      select array_agg(a order by a) from (
-        select distinct on (item_key(a)) a
-        from unnest(coalesce(t.aliases, '{}') || f.name || coalesce(f.aliases, '{}')) a
-        where item_key(a) is not null and item_key(a) <> item_key(t.name)
-      ) s), '{}'),
     default_unit = coalesce(t.default_unit, f.default_unit),
     quantity     = coalesce(t.quantity, f.quantity),
     location_id  = coalesce(t.location_id, f.location_id),
@@ -342,3 +335,6 @@ where x.ingredient_id = i.id
 -- 5. One item per normalized name from here on (run last, after seeding).
 create unique index if not exists ingredients_family_item_key
   on ingredients (family_id, item_key(name));
+
+-- 6. Items have exactly one name: clear any stored aliases.
+update ingredients set aliases = '{}' where cardinality(coalesce(aliases, '{}')) > 0;

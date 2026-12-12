@@ -61,19 +61,14 @@ export async function ensureIngredient(name: string): Promise<LinkResult> {
   return res;
 }
 
-// Point a recipe wording at a catalog item.
-//
-//   applyAll — remember the wording as an alias of the item, so every recipe
-//              (and future import) that says it links automatically.
-//   rowIds   — specific recipe_ingredients rows to link right now (used when
-//              the change should apply to this recipe only, or to re-point a
-//              row that is already linked to something else).
+// Point recipe lines (rowIds) at a catalog item, picked or newly created.
+// Items have exactly one name: the recipe's wording is never stored as
+// another name for the item.
 export async function linkWording(input: {
   text: string;
   ingredientId?: string;
   newName?: string;
   rowIds?: string[];
-  applyAll: boolean;
 }): Promise<LinkResult> {
   const family = await getCurrentFamily();
   if (!family) return { ok: false, message: "No family." };
@@ -96,33 +91,6 @@ export async function linkWording(input: {
     return { ok: false, message: "Pick an item." };
   }
 
-  const key = itemKey(input.text);
-  if (input.applyAll && key && key !== itemKey(item.name)) {
-    // One wording means one item: drop it from any other item's aliases.
-    const { data: others } = await supabase
-      .from("ingredients")
-      .select("id, aliases")
-      .eq("family_id", family.familyId)
-      .neq("id", item.id);
-    for (const o of (others as { id: string; aliases: string[] | null }[]) ?? []) {
-      const kept = (o.aliases ?? []).filter((a) => itemKey(a) !== key);
-      if (kept.length !== (o.aliases ?? []).length) {
-        await supabase.from("ingredients").update({ aliases: kept }).eq("id", o.id);
-      }
-    }
-    const aliases = item.aliases ?? [];
-    if (!aliases.some((a) => itemKey(a) === key)) {
-      const next = [...aliases, input.text.trim()];
-      // Updating aliases makes the database link every unlinked row with it.
-      const { error } = await supabase
-        .from("ingredients")
-        .update({ aliases: next })
-        .eq("id", item.id);
-      if (error) return { ok: false, message: error.message };
-      item = { ...item, aliases: next };
-    }
-  }
-
   if (input.rowIds?.length) {
     const { error } = await supabase
       .from("recipe_ingredients")
@@ -134,21 +102,6 @@ export async function linkWording(input: {
   revalidatePath("/recipes", "layout");
   revalidatePath("/family/catalog", "layout");
   return { ok: true, item };
-}
-
-export async function removeAlias(formData: FormData) {
-  const id = String(formData.get("id") || "");
-  const alias = String(formData.get("alias") || "");
-  if (!id) return;
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("ingredients")
-    .select("aliases")
-    .eq("id", id)
-    .maybeSingle();
-  const next = ((data?.aliases as string[] | null) ?? []).filter((a) => a !== alias);
-  await supabase.from("ingredients").update({ aliases: next }).eq("id", id);
-  revalidatePath(`/family/catalog/${id}`);
 }
 
 // Fold a duplicate item into another: every recipe, list and pantry row moves

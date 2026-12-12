@@ -42,8 +42,7 @@ export default function ItemPicker({
       .filter(
         (c) =>
           c.id !== currentId &&
-          (c.name.toLowerCase().includes(q) ||
-            (c.aliases ?? []).some((a) => a.toLowerCase().includes(q))),
+          c.name.toLowerCase().includes(q),
       )
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 8);

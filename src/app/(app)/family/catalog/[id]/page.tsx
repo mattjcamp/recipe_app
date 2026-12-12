@@ -9,7 +9,6 @@ import PhotoCapture from "@/components/PhotoCapture";
 import { updateIngredient, setIngredientImage } from "../actions";
 import DeleteIngredient from "./DeleteIngredient";
 import MergeIngredient from "./MergeIngredient";
-import { removeAlias } from "../linkActions";
 
 export default async function CatalogItemPage({
   params,
@@ -72,7 +71,6 @@ export default async function CatalogItemPage({
   );
   const inPantry = kinds.filter((k) => k === "pantry").length;
   const onLists = kinds.filter((k) => k === "grocery").length;
-  const aliases = ing.aliases ?? [];
 
   return (
     <div>
@@ -114,38 +112,8 @@ export default async function CatalogItemPage({
         </button>
       </form>
 
-      <section className="mt-8 border-t border-slate-200 pt-4">
-        <h2 className="mb-2 text-sm font-medium text-slate-600">Also called</h2>
-        {aliases.length === 0 ? (
-          <p className="text-xs text-slate-500">
-            No other names. Linking a recipe wording to this item adds it here.
-          </p>
-        ) : (
-          <ul className="flex flex-wrap gap-1.5">
-            {aliases.map((a) => (
-              <li key={a}>
-                <form
-                  action={removeAlias}
-                  className="flex items-center gap-1 rounded-full border border-slate-300 bg-white py-1 pl-3 pr-1 text-sm"
-                >
-                  <input type="hidden" name="id" value={ing.id} />
-                  <input type="hidden" name="alias" value={a} />
-                  <span>{a}</span>
-                  <button
-                    className="rounded-full px-1.5 text-slate-400 hover:text-red-600"
-                    aria-label={`Remove ${a}`}
-                    title="Stop treating this wording as this item"
-                  >
-                    ✕
-                  </button>
-                </form>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
-      <section className="mt-6">
+      <section className="mt-8 border-t border-slate-200 pt-4">
         <h2 className="mb-2 text-sm font-medium text-slate-600">Used in</h2>
         <p className="mb-1 text-xs text-slate-500">
           {inPantry > 0 ? "In the pantry" : "Not in the pantry"}

@@ -21,14 +21,13 @@ export default function RowLinker({
   const router = useRouter();
   const [open, setOpen] = useState(!current);
   const [busy, setBusy] = useState(false);
-  const [applyAll, setApplyAll] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [item, setItem] = useState<PickerItem | null>(current);
 
   async function pick(choice: PickChoice) {
     setBusy(true);
     setError(null);
-    const res = await linkWording({ text, rowIds: [rowId], applyAll, ...choice });
+    const res = await linkWording({ text, rowIds: [rowId], ...choice });
     setBusy(false);
     if (!res.ok) {
       setError(res.message);
@@ -63,14 +62,6 @@ export default function RowLinker({
         <div className="mt-3">
           {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
           <ItemPicker text={text} catalog={catalog} busy={busy} onPick={pick} />
-          <label className="mt-2 flex items-center gap-2 text-xs text-slate-500">
-            <input
-              type="checkbox"
-              checked={applyAll}
-              onChange={(e) => setApplyAll(e.target.checked)}
-            />
-            Also link “{text}” in other recipes
-          </label>
         </div>
       )}
     </div>

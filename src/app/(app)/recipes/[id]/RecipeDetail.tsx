@@ -266,22 +266,6 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
       {r.category && <p className="mb-4 text-sm text-slate-500">{r.category}</p>}
       {!r.category && <div className="mb-4" />}
 
-      {r.source_url && online && (
-        <p className="-mt-3 mb-4 text-sm">
-          <a
-            href={r.source_url}
-            target="_blank"
-            rel="noreferrer"
-            className="text-emerald-700 hover:underline"
-          >
-            View original source ↗
-          </a>
-        </p>
-      )}
-
-      {online && familyId && (
-        <AddToPlan recipeId={r.id} familyId={familyId} />
-      )}
 
       {/* Remount once the signed photo URL resolves so it shows as the initial
           image. Waiting on photoReady avoids a flash of the empty state. */}
@@ -344,6 +328,23 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
           <h2 className="mb-2 font-semibold">Notes</h2>
           <p className="whitespace-pre-wrap text-slate-700">{r.description}</p>
         </section>
+      )}
+
+      {r.source_url && online && (
+        <p className="mb-4 text-sm">
+          <a
+            href={r.source_url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-emerald-700 hover:underline"
+          >
+            View original source ↗
+          </a>
+        </p>
+      )}
+
+      {online && familyId && (
+        <AddToPlan recipeId={r.id} familyId={familyId} />
       )}
 
       {online && (

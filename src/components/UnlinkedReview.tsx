@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import ItemPicker, { type PickChoice, type PickerItem } from "./ItemPicker";
-import { linkWording } from "@/app/(app)/family/catalog/linkActions";
+import { linkWording, markMadeHere } from "@/app/(app)/family/catalog/linkActions";
 
 export type UnlinkedGroup = {
   key: string; // itemKey of the wording
@@ -69,6 +69,19 @@ export default function UnlinkedReview({
     router.refresh();
   }
 
+  async function madeHere(g: UnlinkedGroup) {
+    setBusyKey(g.key);
+    setError(null);
+    const res = await markMadeHere(g.rowIds);
+    setBusyKey(null);
+    if (!res.ok) {
+      setError(res.message ?? "Couldn't update.");
+      return;
+    }
+    setDone((d) => ({ ...d, [g.key]: { text: g.text, name: "made in the recipe" } }));
+    router.refresh();
+  }
+
   if (groups.length === 0 && finished.length === 0) {
     return (
       <p className="rounded-lg bg-emerald-50 px-3 py-3 text-sm text-emerald-800">
@@ -124,6 +137,14 @@ export default function UnlinkedReview({
               busy={busyKey === g.key}
               onPick={(c) => pick(g, c)}
             />
+            <button
+              type="button"
+              disabled={busyKey === g.key}
+              onClick={() => madeHere(g)}
+              className="mt-2 text-xs font-medium text-slate-500 hover:text-emerald-700 hover:underline disabled:opacity-50"
+            >
+              Made in the recipe itself (like a levain) — not bought
+            </button>
           </li>
         ))}
       </ul>

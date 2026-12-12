@@ -118,6 +118,7 @@ export interface RecipeIngredient {
   unit: string | null;
   note: string | null;
   is_heading: boolean;
+  made_here: boolean; // made in an earlier step (e.g. levain): not bought, no catalog item
   sort_order: number;
 }
 

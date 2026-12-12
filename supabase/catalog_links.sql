@@ -25,6 +25,9 @@
 -- =============================================================================
 
 alter table ingredients add column if not exists aliases text[] default '{}';
+-- Recipe lines made in an earlier step of the same recipe (a levain, a roux):
+-- never linked to the catalog, never put on the grocery list.
+alter table recipe_ingredients add column if not exists made_here boolean not null default false;
 
 -- ---- normalization ----------------------------------------------------------
 create or replace function public.item_key(t text)
@@ -160,6 +163,12 @@ as $$
 declare
   v_family uuid;
 begin
+  -- Lines made in an earlier step of the same recipe (a levain, a roux) are
+  -- never catalog items.
+  if new.made_here then
+    new.ingredient_id := null;
+    return new;
+  end if;
   if new.is_heading or new.ingredient_id is not null
      or coalesce(btrim(new.free_text), '') = '' then
     return new;
@@ -173,7 +182,7 @@ $$;
 
 drop trigger if exists trg_link_recipe_ingredient on recipe_ingredients;
 create trigger trg_link_recipe_ingredient
-  before insert or update of free_text, ingredient_id, is_heading on recipe_ingredients
+  before insert or update of free_text, ingredient_id, is_heading, made_here on recipe_ingredients
   for each row execute function link_recipe_ingredient();
 
 -- ---- new / renamed / aliased item → link matching unlinked rows -------------
@@ -197,6 +206,7 @@ begin
      and r.family_id = new.family_id
      and ri.ingredient_id is null
      and not ri.is_heading
+     and not ri.made_here
      and item_key(ri.free_text) = any(v_keys);
 
   update grocery_list_items gi

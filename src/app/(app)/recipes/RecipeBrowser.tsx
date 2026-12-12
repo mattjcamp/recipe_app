@@ -44,7 +44,7 @@ function toListItems(
     const arr = byRecipe.get(row.recipe_id) ?? [];
     arr.push(row.free_text);
     byRecipe.set(row.recipe_id, arr);
-    if (!row.ingredient_id)
+    if (!row.ingredient_id && !row.made_here)
       unlinked.set(row.recipe_id, (unlinked.get(row.recipe_id) ?? 0) + 1);
   }
   return recipes.map((r) => ({

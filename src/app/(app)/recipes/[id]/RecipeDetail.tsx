@@ -245,7 +245,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
 
   const r = recipe;
   const unlinked = ings.filter(
-    (i) => !i.is_heading && !i.ingredient_id && (i.free_text ?? "").trim(),
+    (i) => !i.is_heading && !i.made_here && !i.ingredient_id && (i.free_text ?? "").trim(),
   ).length;
 
   return (

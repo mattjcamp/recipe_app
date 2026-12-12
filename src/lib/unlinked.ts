@@ -22,6 +22,7 @@ export async function loadUnlinkedGroups(recipeId?: string): Promise<UnlinkedGro
     .select("id, free_text, sort_order, recipe_id, recipes!inner(id, title)")
     .is("ingredient_id", null)
     .eq("is_heading", false)
+    .eq("made_here", false)
     .limit(5000);
   if (recipeId) q = q.eq("recipe_id", recipeId);
   const { data } = await q;

@@ -91,6 +91,21 @@ export async function addListItemToCatalog(input: {
   return res;
 }
 
+// Mark recipe lines as made in an earlier step of their own recipe (a levain):
+// no catalog item, no warning, never on the grocery list.
+export async function markMadeHere(rowIds: string[]): Promise<{ ok: boolean; message?: string }> {
+  if (rowIds.length === 0) return { ok: true };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("recipe_ingredients")
+    .update({ made_here: true, ingredient_id: null })
+    .in("id", rowIds);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/recipes", "layout");
+  revalidatePath("/family/catalog", "layout");
+  return { ok: true };
+}
+
 /** Create a catalog item (or return the existing one with that name). */
 export async function ensureIngredient(name: string): Promise<LinkResult> {
   const family = await getCurrentFamily();

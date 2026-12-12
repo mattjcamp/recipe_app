@@ -14,6 +14,7 @@ export type RecipeIngredientRow = {
   unit: string;
   note?: string; // carried through so a bulk save doesn't wipe per-item notes
   is_heading?: boolean;
+  made_here?: boolean; // made in an earlier step of this recipe (e.g. levain)
 };
 
 type CatalogItem = PickerItem;
@@ -26,12 +27,15 @@ function carryLinks(
 ): RecipeIngredientRow[] {
   const byName = new Map<string, RecipeIngredientRow>();
   for (const r of prev) {
-    if (!r.is_heading && r.ingredient_id) byName.set(r.name.trim().toLowerCase(), r);
+    if (!r.is_heading && (r.ingredient_id || r.made_here))
+      byName.set(r.name.trim().toLowerCase(), r);
   }
   return next.map((r) => {
     if (r.is_heading) return r;
     const old = byName.get(r.name.trim().toLowerCase());
-    return old ? { ...r, ingredient_id: old.ingredient_id, id: r.id ?? old.id } : r;
+    return old
+      ? { ...r, ingredient_id: old.ingredient_id, made_here: old.made_here, id: r.id ?? old.id }
+      : r;
   });
 }
 
@@ -192,7 +196,7 @@ export default function RecipeIngredientsEditor({
     return findItem(row.name, catalog) ?? null;
   }
   const unlinkedCount = rows.filter(
-    (r) => !r.is_heading && r.name.trim() && !linkFor(r),
+    (r) => !r.is_heading && !r.made_here && r.name.trim() && !linkFor(r),
   ).length;
   function addHeading() {
     setRows((r) => [...r, { ingredient_id: null, name: "", quantity: "", unit: "", is_heading: true }]);
@@ -296,14 +300,14 @@ export default function RecipeIngredientsEditor({
       {rows.length > 0 && (
         <ul className="flex flex-col gap-2">
           {rows.map((row, i) => {
-            const link = row.is_heading ? null : linkFor(row);
+            const link = row.is_heading || row.made_here ? null : linkFor(row);
             return (
             <li
               key={i}
               className={`rounded-lg border px-2 py-2 ${
                 row.is_heading
                   ? "border-slate-200 bg-slate-100"
-                  : link || !row.name.trim()
+                  : link || row.made_here || !row.name.trim()
                     ? "border-slate-200 bg-white"
                     : "border-amber-300 bg-white"
               }`}
@@ -330,7 +334,12 @@ export default function RecipeIngredientsEditor({
                     ) : (
                       <span className="block truncate">{row.name}</span>
                     )}
-                    {!link && (
+                    {row.made_here && (
+                      <span className="block text-xs text-slate-400">
+                        made in this recipe
+                      </span>
+                    )}
+                    {!link && !row.made_here && (
                       <button
                         type="button"
                         onClick={() => setLinking(linking === i ? null : i)}

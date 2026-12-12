@@ -64,49 +64,87 @@ export async function addPlanToGroceryList() {
 
   const pantry = await getOrCreatePantry();
 
+  const pantryId = pantry?.id ?? null;
+
+  // Catalog items already in the pantry: a homemade item that's on hand
+  // doesn't need making, so its recipe isn't expanded.
+  const inPantry = new Set<string>();
+  if (pantryId) {
+    const { data: pRows } = await supabase
+      .from("grocery_list_items")
+      .select("ingredient_id")
+      .eq("list_id", pantryId)
+      .not("ingredient_id", "is", null);
+    for (const r of pRows ?? []) if (r.ingredient_id) inPantry.add(r.ingredient_id);
+  }
+
   // 3. Recipe ingredients + the catalog details for inheriting unit/location.
-  const { data: recIngs } = await supabase
-    .from("recipe_ingredients")
-    .select("ingredient_id, free_text, unit, quantity")
-    .eq("is_heading", false) // headings aren't shopping items
-    .in("recipe_id", [...recipeIds]);
+  //    Homemade items (catalog items made from a recipe) are cooked, not
+  //    bought: in their place the plan pulls in *their* recipe's ingredients,
+  //    which go through the same rules — and may themselves be homemade.
+  type RecIng = {
+    ingredient_id: string | null;
+    free_text: string | null;
+    unit: string | null;
+    quantity: string | null;
+  };
+  type CatInfo = {
+    name: string;
+    default_unit: string | null;
+    location_id: string | null;
+    recipe_id: string | null;
+  };
+  const ingMap = new Map<string, CatInfo>();
+  const recIngs: RecIng[] = [];
+  const homemade = new Set<string>(); // names, for the result message
+  const expanded = new Set<string>(); // recipe ids already pulled in
+  let pending = [...recipeIds];
+  while (pending.length > 0) {
+    for (const id of pending) expanded.add(id);
+    const { data: rows } = await supabase
+      .from("recipe_ingredients")
+      .select("ingredient_id, free_text, unit, quantity")
+      .eq("is_heading", false) // headings aren't shopping items
+      .eq("made_here", false) // made in an earlier step (levain…): never bought
+      .in("recipe_id", pending);
+    const batch = (rows as RecIng[]) ?? [];
 
-  const ingredientIds = [
-    ...new Set((recIngs ?? []).map((r) => r.ingredient_id).filter(Boolean)),
-  ] as string[];
-  const ingMap = new Map<
-    string,
-    {
-      name: string;
-      default_unit: string | null;
-      location_id: string | null;
-      recipe_id: string | null;
+    const unknownIds = [
+      ...new Set(batch.map((r) => r.ingredient_id).filter((x): x is string => !!x && !ingMap.has(x))),
+    ];
+    if (unknownIds.length > 0) {
+      const { data: ings } = await supabase
+        .from("ingredients")
+        .select("id, name, default_unit, location_id, recipe_id")
+        .in("id", unknownIds);
+      for (const i of ings ?? [])
+        ingMap.set(i.id, {
+          name: i.name,
+          default_unit: i.default_unit,
+          location_id: i.location_id,
+          recipe_id: i.recipe_id,
+        });
     }
-  >();
-  if (ingredientIds.length > 0) {
-    const { data: ings } = await supabase
-      .from("ingredients")
-      .select("id, name, default_unit, location_id, recipe_id")
-      .in("id", ingredientIds);
-    for (const i of ings ?? [])
-      ingMap.set(i.id, {
-        name: i.name,
-        default_unit: i.default_unit,
-        recipe_id: i.recipe_id,
-        location_id: i.location_id,
-      });
+
+    const next = new Set<string>();
+    for (const r of batch) {
+      const cat = r.ingredient_id ? ingMap.get(r.ingredient_id) : undefined;
+      if (cat?.recipe_id) {
+        // Already have it made? Then it's an ordinary pantry hit below.
+        if (r.ingredient_id && inPantry.has(r.ingredient_id)) {
+          recIngs.push(r);
+          continue;
+        }
+        homemade.add(cat.name);
+        if (!expanded.has(cat.recipe_id)) next.add(cat.recipe_id);
+        continue;
+      }
+      recIngs.push(r);
+    }
+    pending = [...next];
   }
 
-  // Homemade items (catalog items made from a recipe) are cooked, not
-  // bought, so they never go on the grocery list.
-  const homemade = new Set<string>();
-  for (const r of recIngs ?? []) {
-    const cat = r.ingredient_id ? ingMap.get(r.ingredient_id) : undefined;
-    if (cat?.recipe_id) homemade.add(cat.name);
-  }
-
-  const candidates: Candidate[] = (recIngs ?? [])
-    .filter((r) => !(r.ingredient_id && ingMap.get(r.ingredient_id)?.recipe_id))
+  const candidates: Candidate[] = recIngs
     .filter((r) => (r.free_text ?? "").trim() || r.ingredient_id)
     .map((r) => {
       const cat = r.ingredient_id ? ingMap.get(r.ingredient_id) : undefined;
@@ -125,7 +163,6 @@ export async function addPlanToGroceryList() {
 
   // 4. Existing items on the target grocery list + the pantry, tagged by source
   //    so the planner can move pantry items and bump grocery items.
-  const pantryId = pantry?.id ?? null;
   const listIds = [target!.id, ...(pantryId ? [pantryId] : [])];
   const { data: existingRows } = await supabase
     .from("grocery_list_items")

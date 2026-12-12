@@ -49,6 +49,7 @@ export default async function EditRecipePage({
     unit: ing.unit ?? "",
     note: ing.note ?? undefined,
     is_heading: ing.is_heading,
+    made_here: ing.made_here,
   }));
 
   return (

@@ -116,7 +116,7 @@ export default function RecipeIngredients({
           return (
             <div key={ing.id} className="pl-1">
               •{" "}
-              {!ing.ingredient_id && (
+              {!ing.ingredient_id && !ing.made_here && (
                 <span
                   className="text-amber-500"
                   title="Not linked to a catalog item"

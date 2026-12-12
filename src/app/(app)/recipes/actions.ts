@@ -101,6 +101,7 @@ type IngredientRowInput = {
   unit: string;
   note?: string;
   is_heading?: boolean;
+  made_here?: boolean;
 };
 
 // Parse the structured ingredient rows submitted by RecipeIngredientsEditor.
@@ -115,12 +116,13 @@ function parseIngredientRows(formData: FormData, recipeId: string) {
     .filter((row) => row && row.name?.trim())
     .map((row, i) => ({
       recipe_id: recipeId,
-      ingredient_id: row.is_heading ? null : row.ingredient_id || null,
+      ingredient_id: row.is_heading || row.made_here ? null : row.ingredient_id || null,
       free_text: row.name.trim(),
       quantity: row.is_heading ? null : row.quantity?.trim() || null,
       unit: row.is_heading ? null : row.unit?.trim() || null,
       note: row.is_heading ? null : row.note?.trim() || null,
       is_heading: !!row.is_heading,
+      made_here: !row.is_heading && !!row.made_here,
       sort_order: i,
     }));
 }
@@ -236,6 +238,7 @@ export async function updateRecipeIngredient(formData: FormData) {
       quantity: String(formData.get("quantity") || "").trim() || null,
       unit: String(formData.get("unit") || "").trim() || null,
       note: String(formData.get("notes") || "").trim() || null,
+      made_here: formData.get("made_here") === "on",
     })
     .eq("id", id)
     .eq("recipe_id", recipeId);

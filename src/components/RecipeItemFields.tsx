@@ -4,6 +4,7 @@
 // to allow fractions like "1/2"), unit, and a recipe-specific note. Renders inputs only — the parent
 // supplies the <form>, hidden ids, and submit button.
 export type RecipeItemFieldDefaults = {
+  made_here?: boolean;
   quantity: string | null;
   unit: string | null;
   notes: string | null;
@@ -53,6 +54,25 @@ export default function RecipeItemFields({
           Shows only in this recipe. The item&apos;s general note (brands,
           substitutions) lives in the Item Catalog and appears on lists and the
           pantry.
+        </span>
+      </label>
+
+      <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-3">
+        <input
+          type="checkbox"
+          name="made_here"
+          defaultChecked={!!defaults.made_here}
+          className="mt-1 h-5 w-5 accent-emerald-600"
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-700">
+            Made in this recipe
+          </span>
+          <span className="block text-xs text-slate-400">
+            Made in an earlier step, like a levain or a roux. It isn&apos;t
+            bought, isn&apos;t in the Item Catalog, and is never added to the
+            grocery list.
+          </span>
         </span>
       </label>
     </>

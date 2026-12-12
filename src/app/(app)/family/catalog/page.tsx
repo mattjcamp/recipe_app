@@ -16,7 +16,8 @@ export default async function CatalogPage() {
       .from("recipe_ingredients")
       .select("id", { count: "exact", head: true })
       .is("ingredient_id", null)
-      .eq("is_heading", false),
+      .eq("is_heading", false)
+      .eq("made_here", false),
   ]);
 
   return (

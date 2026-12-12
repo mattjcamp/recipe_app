@@ -95,7 +95,7 @@ export default async function PlanPage({
           )}
           {homemade && (
             <p className="mt-1 text-emerald-800/80">
-              Homemade, not added: {homemade}.
+              Homemade — added their recipe&apos;s ingredients instead: {homemade}.
             </p>
           )}
         </div>

@@ -42,13 +42,20 @@ export default async function RecipeIngredientDetailPage({
         </p>
       )}
 
-      <RowLinker
-        key={current?.id ?? "none"}
-        rowId={ing.id}
-        text={ing.free_text ?? ""}
-        current={current}
-        catalog={catalog}
-      />
+      {ing.made_here ? (
+        <div className="mb-5 rounded-lg border border-slate-200 bg-white px-3 py-3">
+          <span className="block text-lg font-semibold">{ing.free_text}</span>
+          <span className="block text-xs text-slate-400">Made in this recipe</span>
+        </div>
+      ) : (
+        <RowLinker
+          key={current?.id ?? "none"}
+          rowId={ing.id}
+          text={ing.free_text ?? ""}
+          current={current}
+          catalog={catalog}
+        />
+      )}
 
       <RecipeItemForm
         recipeId={recipeId}
@@ -57,6 +64,7 @@ export default async function RecipeIngredientDetailPage({
           quantity: ing.quantity,
           unit: ing.unit,
           notes: ing.note,
+          made_here: ing.made_here,
         }}
       />
     </div>

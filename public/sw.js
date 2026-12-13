@@ -42,19 +42,6 @@ function fetchWithTimeout(request, ms, init) {
   );
 }
 
-// Refresh a cached entry in the background, under a loose deadline so a stalled
-// connection can't hold the request open indefinitely. Never awaited.
-function revalidate(cache, request) {
-  fetchWithTimeout(request, REVALIDATE_TIMEOUT)
-    .then((res) => {
-      if (res && res.ok && res.type === "basic")
-        return cache.put(request, res.clone());
-    })
-    .catch(() => {
-      // offline, too slow, or aborted — the cached copy stands
-    });
-}
-
 // The tabs that work without a connection. Bumping VERSION rotates PAGE_CACHE,
 // which would otherwise leave these routes uncached — and an offline user
 // stranded on offline.html with dead links. So they're re-warmed on install.
@@ -213,41 +200,73 @@ async function handleImage(request) {
   }
 }
 
-// Pages: serve from cache immediately when available, and refresh in the
-// background for next time (stale-while-revalidate). Falls back to the network
-// (then the offline page) when nothing is cached yet.
+// Pages and RSC payloads: network first, with a short wait before falling back
+// to the cache.
+//
+// These used to be stale-while-revalidate (cache first). That mixed builds:
+// after a deploy the cached page was the old build while the next tab's RSC
+// payload came fresh from the server, and Next.js answers a build mismatch
+// with a full page reload, so every tab switch flashed white. Fetching
+// first keeps page and payload on the same build whenever there's a
+// connection. On one bar, the cache is used after FRESH_TIMEOUT while the
+// request carries on in the background to refresh it for next time.
 function isHtml(res) {
   return (res.headers.get("content-type") || "").includes("text/html");
+}
+
+const FRESH_TIMEOUT = 2500; // longer than this and the cached copy is shown
+
+async function networkFirst(request, cache, cachedLookup) {
+  const network = fetchWithTimeout(request, REVALIDATE_TIMEOUT).then((res) => {
+    if (res && res.ok && res.type === "basic") cache.put(request, res.clone());
+    return res;
+  });
+  network.catch(() => {}); // a late failure after we've answered is fine
+
+  const deadline = new Promise((resolve) =>
+    setTimeout(() => resolve("slow"), FRESH_TIMEOUT),
+  );
+  try {
+    const first = await Promise.race([network, deadline]);
+    if (first !== "slow") {
+      if (first.ok) return first;
+      // Server error: a working cached copy beats an error page.
+      return (await cachedLookup()) || first;
+    }
+  } catch {
+    // offline or failed fast: fall through to the cache
+    return (await cachedLookup()) || null;
+  }
+
+  // Slow connection: use the cache if there is one, otherwise keep waiting
+  // (up to NAV_TIMEOUT in total) for the network.
+  const cached = await cachedLookup();
+  if (cached) return cached;
+  return Promise.race([
+    network,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("timeout")), NAV_TIMEOUT - FRESH_TIMEOUT),
+    ),
+  ]).catch(() => null);
 }
 
 async function handleNavigate(request) {
   const cache = await caches.open(PAGE_CACHE);
   // Guard against serving an RSC flight payload as a document: the same URL can
   // hold both an HTML entry and (from route warming) a `text/x-component` one.
-  const hit = await cache.match(request);
-  const cached = hit && isHtml(hit) ? hit : undefined;
-
-  if (cached) {
-    revalidate(cache, request); // keep updating in the background
-    return cached;
-  }
-
-  // Nothing cached for this route. This is the request that used to hang on a
-  // weak signal: give it a short deadline, then say so rather than spinning.
-  try {
-    const res = await fetchWithTimeout(request, NAV_TIMEOUT);
-    if (res && res.ok && res.type === "basic") cache.put(request, res.clone());
-    return res;
-  } catch {
-    return (await caches.match(OFFLINE_URL)) || Response.error();
-  }
+  const lookup = async () => {
+    const hit = await cache.match(request);
+    return hit && isHtml(hit) ? hit : undefined;
+  };
+  const res = await networkFirst(request, cache, lookup);
+  return res || (await caches.match(OFFLINE_URL)) || Response.error();
 }
 
 // Next.js client-side navigation fetches the target route's React Server
 // Component payload instead of a full HTML page. Those requests carry `RSC: 1`.
-// We cache the *navigation* payloads (not prefetches, which can be partial) with
-// stale-while-revalidate so returning to a route already visited works offline
-// and never hangs. `ignoreVary` is needed because RSC responses vary on router
+// We cache the *navigation* payloads (not prefetches, which can be partial),
+// network first, so returning to a route already visited works offline and
+// never hangs. `ignoreVary` is needed because RSC responses vary on router
 // headers we don't want to key on.
 function isNavigationRSC(request) {
   return (
@@ -258,33 +277,19 @@ function isNavigationRSC(request) {
 
 async function handleRSC(request) {
   const cache = await caches.open(PAGE_CACHE);
-  const cached = await cache.match(request, { ignoreVary: true });
-
-  if (cached) {
-    revalidate(cache, request); // refresh in the background
-    return cached;
-  }
-
-  // Not cached: bounded wait, then fall through to the loose match below. An
-  // in-app tab tap that finds nothing must fail fast — the router shows the
-  // previous screen while this is pending, so a hang reads as a frozen app.
-  try {
-    const res = await fetchWithTimeout(request, NAV_TIMEOUT);
-    if (res && res.ok && res.type === "basic") cache.put(request, res.clone());
-    return res;
-  } catch {
-    // fall through to the warmed-payload lookup
-  }
-
-  // Offline with no exact hit. Next appends a per-build `_rsc=<hash>` cache
-  // buster, so a payload warmed ahead of time (see warmRecipeRoutes, which
-  // uses `?_rsc=warm`) is stored under a different key. Retry ignoring the
-  // query string, skipping any HTML entry cached for the same route.
-  const loose = await cache.matchAll(request, {
-    ignoreVary: true,
-    ignoreSearch: true,
-  });
-  return loose.find((res) => !isHtml(res)) || Response.error();
+  const lookup = async () => {
+    const exact = await cache.match(request, { ignoreVary: true });
+    if (exact) return exact;
+    // Next appends a per-state `_rsc=<hash>` cache buster, so a payload warmed
+    // ahead of time (stored as `?_rsc=warm`) is under a different key. Retry
+    // ignoring the query string, skipping any HTML entry for the same route.
+    const loose = await cache.matchAll(request, {
+      ignoreVary: true,
+      ignoreSearch: true,
+    });
+    return loose.find((res) => !isHtml(res));
+  };
+  return (await networkFirst(request, cache, lookup)) || Response.error();
 }
 
 self.addEventListener("fetch", (event) => {

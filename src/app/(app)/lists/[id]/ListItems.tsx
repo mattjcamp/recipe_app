@@ -1,6 +1,6 @@
 "use client";
 
-import { QUERY_TIMEOUT_MS, raceDeadline, withDeadline } from "@/lib/offline/deadline";
+import { withDeadline } from "@/lib/offline/deadline";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -18,9 +18,7 @@ import {
   deleteItems as storeDelete,
 } from "@/lib/offline/store";
 import { warmRoutes } from "@/lib/offline/warm";
-import { cachePhotoUrls, getCachedPhotoUrls } from "@/lib/offline/recipes";
-import { pendingPhotoUrl } from "@/lib/offline/photos";
-import { PHOTO_BUCKET, SIGNED_URL_TTL } from "@/lib/storage";
+import { useItemThumbs } from "@/lib/useItemThumbs";
 
 function aisleSortKey(loc: Location | null): number {
   if (!loc) return Number.POSITIVE_INFINITY;
@@ -67,55 +65,8 @@ export default function ListItems({
   const cat = useMemo(() => catalogMap(catalogRows), [catalogRows]);
 
   // Thumbnails: the catalog photo for linked items, the item's own photo for
-  // ad-hoc ones. Last-known signed URLs come from the local cache (the service
-  // worker keeps the image bytes, so they paint offline); missing ones are
-  // signed in one batch when online.
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const photoPaths = useMemo(
-    () =>
-      [
-        ...new Set(
-          items.map((i) => lookOf(i, cat).image_path).filter((p): p is string => !!p),
-        ),
-      ].sort(),
-    [items, cat],
-  );
-  const photoKey = photoPaths.join("|");
-  useEffect(() => {
-    if (photoPaths.length === 0) return;
-    let active = true;
-    (async () => {
-      const cached = await getCachedPhotoUrls();
-      const known: Record<string, string> = {};
-      const missing: string[] = [];
-      for (const p of photoPaths) {
-        const url = (await pendingPhotoUrl(p)) ?? cached[p];
-        if (url) known[p] = url;
-        else missing.push(p);
-      }
-      if (active) setThumbs((t) => ({ ...t, ...known }));
-      if (missing.length === 0 || (typeof navigator !== "undefined" && !navigator.onLine))
-        return;
-      const data = await raceDeadline(
-        createClient()
-          .storage.from(PHOTO_BUCKET)
-          .createSignedUrls(missing, SIGNED_URL_TTL)
-          .then((r) => r.data),
-        QUERY_TIMEOUT_MS,
-        null,
-      );
-      const fresh: Record<string, string> = {};
-      for (const d of data ?? []) if (d.path && d.signedUrl) fresh[d.path] = d.signedUrl;
-      if (Object.keys(fresh).length) {
-        await cachePhotoUrls(fresh);
-        if (active) setThumbs((t) => ({ ...t, ...fresh }));
-      }
-    })();
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photoKey]);
+  // ad-hoc ones.
+  const thumbs = useItemThumbs(items.map((i) => lookOf(i, cat).image_path));
 
   // Item detail routes already asked for this session, so adding or checking
   // things off doesn't re-ask on every keystroke.

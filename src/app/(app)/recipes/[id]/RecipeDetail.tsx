@@ -81,14 +81,13 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   const [photoReady, setPhotoReady] = useState(false);
   const [familyId, setFamilyId] = useState<string>("");
   const [familySlug, setFamilySlug] = useState<string | null>(null);
-  // Catalog item names (cached locally so they show offline too).
-  const [names, setNames] = useState<Record<string, string>>({});
+  // Catalog items (name + photo), cached locally so they show offline too.
+  const [catalog, setCatalog] = useState<Ingredient[]>([]);
 
   useEffect(() => {
     let active = true;
-    const apply = (rows: Pick<Ingredient, "id" | "name">[]) => {
-      if (active && rows.length)
-        setNames(Object.fromEntries(rows.map((r) => [r.id, r.name])));
+    const apply = (rows: Ingredient[]) => {
+      if (active && rows.length) setCatalog(rows);
     };
     (async () => {
       apply(await idbGetAll<Ingredient>("ingredients"));
@@ -297,7 +296,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
         {ings.length === 0 ? (
           <p className="text-sm text-slate-500">No ingredients listed.</p>
         ) : (
-          <RecipeIngredients ings={ings} names={names} />
+          <RecipeIngredients recipeId={r.id} ings={ings} catalog={catalog} />
         )}
       </section>
 

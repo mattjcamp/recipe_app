@@ -25,8 +25,44 @@ function requestPersistentStorage() {
     });
 }
 
+// A JS chunk that won't load means this page came from an older build (a
+// cached page from before a deploy). Reload once to pick up the current build
+// instead of leaving an "Application error" or blank screen. The session flag
+// stops a reload loop if the chunk is genuinely unreachable (e.g. offline).
+const RELOAD_FLAG = "chunk-reload-at";
+function isChunkError(reason: unknown): boolean {
+  const e = reason as { name?: string; message?: string } | null;
+  const text = `${e?.name ?? ""} ${e?.message ?? ""}`;
+  return /ChunkLoadError|Loading (CSS )?chunk .* failed|Failed to fetch dynamically imported module/i.test(
+    text,
+  );
+}
+function reloadOnceForStaleBuild(reason: unknown) {
+  if (!isChunkError(reason) || !navigator.onLine) return;
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_FLAG) ?? 0);
+    if (Date.now() - last < 30_000) return;
+    sessionStorage.setItem(RELOAD_FLAG, String(Date.now()));
+  } catch {
+    return; // storage unavailable: don't risk a loop
+  }
+  window.location.reload();
+}
+
 // Registers the service worker (production only) for offline support.
 export default function ServiceWorkerRegister() {
+  useEffect(() => {
+    const onError = (e: ErrorEvent) => reloadOnceForStaleBuild(e.error ?? e);
+    const onRejection = (e: PromiseRejectionEvent) =>
+      reloadOnceForStaleBuild(e.reason);
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
+
   useEffect(() => {
     requestPersistentStorage();
     if (
@@ -34,7 +70,9 @@ export default function ServiceWorkerRegister() {
       "serviceWorker" in navigator
     ) {
       navigator.serviceWorker
-        .register("/sw.js")
+        .register(
+          `/sw.js?v=${encodeURIComponent(process.env.NEXT_PUBLIC_BUILD_ID ?? "")}`,
+        )
         .then(() => warmRoutes(OFFLINE_TABS))
         .catch(() => {
           // registration failures are non-fatal; app still works online

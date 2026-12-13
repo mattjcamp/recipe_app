@@ -5,10 +5,14 @@
 //   2. Pages render immediately from cache, refreshing quietly in the
 //      background.
 //
-// Bump VERSION to force clients onto fresh page/static caches after a deploy.
+// VERSION changes on every deploy, forcing clients onto fresh page/static caches.
 // The image cache is intentionally NOT versioned so cached photos survive
 // deploys (their contents never change — see the note on signed URLs below).
-const VERSION = "v9";
+// The registering page passes the build id as ?v=… (ServiceWorkerRegister), so
+// each deploy installs a new worker and drops the previous build's pages.
+// The fallback is only used if the worker is registered without it.
+const VERSION =
+  new URL(self.location.href).searchParams.get("v") || "v10";
 const STATIC_CACHE = `static-${VERSION}`;
 const PAGE_CACHE = `pages-${VERSION}`;
 const IMAGE_CACHE = "images"; // durable across deploys

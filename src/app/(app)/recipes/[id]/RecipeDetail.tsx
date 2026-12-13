@@ -267,28 +267,15 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
       {!r.category && <div className="mb-4" />}
 
 
-      {/* Remount once the signed photo URL resolves so it shows as the initial
-          image. Waiting on photoReady avoids a flash of the empty state. */}
-      {photoReady &&
-        (online && familyId ? (
-          <RecipePhoto
-            key={photoUrl ?? "no-photo"}
-            recipeId={r.id}
-            familyId={familyId}
-            initialUrl={photoUrl}
-          />
-        ) : (
-          photoUrl && (
-            <div className="mb-5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photoUrl}
-                alt="Recipe"
-                className="h-48 w-full rounded-lg object-cover"
-              />
-            </div>
-          )
-        ))}
+      {(r.image_url || photoUrl || online) && (
+        <RecipePhoto
+          recipeId={r.id}
+          familyId={familyId}
+          url={photoUrl}
+          loading={!!r.image_url && !photoUrl && !photoReady}
+          canEdit={online}
+        />
+      )}
 
       <section className="mb-6">
         <h2 className="mb-2 font-semibold">Ingredients</h2>

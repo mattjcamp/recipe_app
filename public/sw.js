@@ -73,40 +73,58 @@ self.addEventListener("message", (event) => {
 // different keys ("/x" and "/x?_rsc=warm") so they can't be confused for each
 // other. Already-cached routes are skipped, and the first network failure
 // stops the run (we've gone offline; there's nothing left to warm).
-async function warmRoutes(routes) {
-  const cache = await caches.open(PAGE_CACHE);
-  const queue = [...routes];
-  let stopped = false;
+//
+// There is ONE queue for the whole worker. The recipe list asks for every
+// recipe each time it opens; before, each ask started its own set of workers,
+// so going back and forth stacked up hundreds of page renders that competed
+// with the page the user had just tapped.
+const warmQueue = [];
+const warmQueued = new Set();
+let warming = null;
 
-  async function worker() {
-    for (let route = queue.shift(); route; route = queue.shift()) {
-      if (stopped) return;
-      const rscKey = `${route}?_rsc=warm`;
-      try {
-        if (!(await cache.match(route))) {
-          const doc = await fetchWithTimeout(route, WARM_TIMEOUT, {
-            credentials: "same-origin",
-          });
-          if (isCacheableWarm(doc) && isHtml(doc)) await cache.put(route, doc);
-        }
-        if (!(await cache.match(rscKey, { ignoreVary: true }))) {
-          const rsc = await fetchWithTimeout(route, WARM_TIMEOUT, {
-            credentials: "same-origin",
-            headers: { RSC: "1" },
-          });
-          if (isCacheableWarm(rsc) && !isHtml(rsc)) await cache.put(rscKey, rsc);
-        }
-      } catch {
-        // Offline, or the connection is too slow to warm anything useful.
-        // Either way there's no point working through the rest of the queue.
-        stopped = true;
-        return;
-      }
+function warmRoutes(routes) {
+  for (const route of routes) {
+    if (!warmQueued.has(route)) {
+      warmQueued.add(route);
+      warmQueue.push(route);
     }
   }
+  if (!warming) {
+    warming = drainWarmQueue().finally(() => {
+      warming = null;
+    });
+  }
+  return warming;
+}
 
-  // Low concurrency so warming never competes with what the user is doing.
-  await Promise.all([worker(), worker(), worker()]);
+async function drainWarmQueue() {
+  const cache = await caches.open(PAGE_CACHE);
+  for (let route = warmQueue.shift(); route; route = warmQueue.shift()) {
+    const rscKey = `${route}?_rsc=warm`;
+    try {
+      if (!(await cache.match(route))) {
+        const doc = await fetchWithTimeout(route, WARM_TIMEOUT, {
+          credentials: "same-origin",
+        });
+        if (isCacheableWarm(doc) && isHtml(doc)) await cache.put(route, doc);
+      }
+      if (!(await cache.match(rscKey, { ignoreVary: true }))) {
+        const rsc = await fetchWithTimeout(route, WARM_TIMEOUT, {
+          credentials: "same-origin",
+          headers: { RSC: "1" },
+        });
+        if (isCacheableWarm(rsc) && !isHtml(rsc)) await cache.put(rscKey, rsc);
+      }
+      warmQueued.delete(route);
+    } catch {
+      // Offline, or the connection is too slow to warm anything useful.
+      // Drop the rest; the next ask from a page re-queues it.
+      for (const r of warmQueue) warmQueued.delete(r);
+      warmQueued.delete(route);
+      warmQueue.length = 0;
+      return;
+    }
+  }
 }
 
 // `redirected` catches a signed-out user being bounced to /login — caching that
@@ -216,7 +234,12 @@ function isHtml(res) {
 
 const FRESH_TIMEOUT = 2500; // longer than this and the cached copy is shown
 
-async function networkFirst(request, cache, cachedLookup) {
+// `cachedLookup` finds an exact cached copy; it may stand in for a slow
+// network. `offlineLookup` (optional) is a looser last resort used only when
+// the network has actually failed.
+async function networkFirst(request, cache, cachedLookup, offlineLookup) {
+  const lastResort = async () =>
+    (await cachedLookup()) || (offlineLookup ? await offlineLookup() : undefined);
   const network = fetchWithTimeout(request, REVALIDATE_TIMEOUT).then((res) => {
     if (res && res.ok && res.type === "basic") cache.put(request, res.clone());
     return res;
@@ -235,7 +258,7 @@ async function networkFirst(request, cache, cachedLookup) {
     }
   } catch {
     // offline or failed fast: fall through to the cache
-    return (await cachedLookup()) || null;
+    return (await lastResort()) || null;
   }
 
   // Slow connection: use the cache if there is one, otherwise keep waiting
@@ -247,7 +270,7 @@ async function networkFirst(request, cache, cachedLookup) {
     new Promise((_, reject) =>
       setTimeout(() => reject(new Error("timeout")), NAV_TIMEOUT - FRESH_TIMEOUT),
     ),
-  ]).catch(() => null);
+  ]).catch(async () => (await lastResort()) || null);
 }
 
 async function handleNavigate(request) {
@@ -277,19 +300,21 @@ function isNavigationRSC(request) {
 
 async function handleRSC(request) {
   const cache = await caches.open(PAGE_CACHE);
-  const lookup = async () => {
-    const exact = await cache.match(request, { ignoreVary: true });
-    if (exact) return exact;
-    // Next appends a per-state `_rsc=<hash>` cache buster, so a payload warmed
-    // ahead of time (stored as `?_rsc=warm`) is under a different key. Retry
-    // ignoring the query string, skipping any HTML entry for the same route.
+  // An exact hit was rendered for this same starting screen, so it's safe to
+  // show on a slow connection.
+  const exact = async () =>
+    (await cache.match(request, { ignoreVary: true })) || undefined;
+  // A payload warmed ahead of time (stored as `?_rsc=warm`) is a full-app
+  // render, not one made for this navigation: applying it redraws the whole
+  // screen. So it's only used when the network has really failed (offline).
+  const warmed = async () => {
     const loose = await cache.matchAll(request, {
       ignoreVary: true,
       ignoreSearch: true,
     });
     return loose.find((res) => !isHtml(res));
   };
-  return (await networkFirst(request, cache, lookup)) || Response.error();
+  return (await networkFirst(request, cache, exact, warmed)) || Response.error();
 }
 
 self.addEventListener("fetch", (event) => {

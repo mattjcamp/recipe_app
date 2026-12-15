@@ -312,7 +312,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
       {r.description && (
         <section className="mb-6">
           <h2 className="mb-2 font-semibold">Notes</h2>
-          <p className="whitespace-pre-wrap text-slate-700">{r.description}</p>
+          <SimpleMarkdown text={r.description} />
         </section>
       )}
 

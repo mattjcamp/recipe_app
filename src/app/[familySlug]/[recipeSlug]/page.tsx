@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Recipe, RecipeIngredient, Family } from "@/lib/database.types";
 import { PHOTO_BUCKET, SIGNED_URL_TTL } from "@/lib/storage";
-import SimpleMarkdown from "@/components/SimpleMarkdown";
+import SimpleMarkdown, { markdownToPlain } from "@/components/SimpleMarkdown";
 
 // Public, read-only page for a shared recipe at /<family>/<recipe>.
 // Anyone can view a *published* recipe; Row Level Security keeps everything
@@ -43,7 +43,9 @@ export async function generateMetadata({
   if (!loaded) return { title: "Recipe not found" };
   return {
     title: `${loaded.recipe.title} — ${loaded.family.name}`,
-    description: loaded.recipe.description ?? `A recipe from ${loaded.family.name}.`,
+    description: loaded.recipe.description
+      ? markdownToPlain(loaded.recipe.description)
+      : `A recipe from ${loaded.family.name}.`,
     robots: { index: false, follow: false },
   };
 }
@@ -136,9 +138,7 @@ export default async function PublicRecipePage({
       {recipe.description && (
         <section className="mb-6">
           <h2 className="mb-2 text-lg font-semibold">Notes</h2>
-          <p className="whitespace-pre-wrap text-slate-700">
-            {recipe.description}
-          </p>
+          <SimpleMarkdown text={recipe.description} />
         </section>
       )}
 

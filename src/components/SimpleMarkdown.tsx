@@ -107,3 +107,16 @@ export default function SimpleMarkdown({ text }: { text: string }) {
 
   return <div className="text-slate-700">{blocks}</div>;
 }
+
+// Plain-text version of the same markdown subset, for places that can't render
+// formatting (e.g. link-preview meta descriptions).
+export function markdownToPlain(text: string): string {
+  return (text ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((l) => l.replace(/^(#{1,3})\s+/, "").replace(/^\s*[-*]\s+/, ""))
+    .filter((l) => l.trim() !== "")
+    .join(" ")
+    .replace(/\*\*([^*]+)\*\*|`([^`]+)`|\*([^*]+)\*|_([^_]+)_/g, (_m, a, b, c, d) => a ?? b ?? c ?? d)
+    .trim();
+}

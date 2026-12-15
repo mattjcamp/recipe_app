@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { findItem } from "@/lib/itemKey";
+import { linkMarkdownRows, markdownToRows, rowsToMarkdown } from "@/lib/ingredientMarkdown";
 import { ensureIngredient } from "@/app/(app)/family/catalog/linkActions";
 import ItemPicker, { type PickChoice, type PickerItem } from "./ItemPicker";
 
@@ -18,104 +19,6 @@ export type RecipeIngredientRow = {
 };
 
 type CatalogItem = PickerItem;
-
-// Markdown editing rebuilds every row from text; keep each row's catalog link
-// when its wording is unchanged so manual links aren't lost.
-function carryLinks(
-  next: RecipeIngredientRow[],
-  prev: RecipeIngredientRow[],
-): RecipeIngredientRow[] {
-  const byName = new Map<string, RecipeIngredientRow>();
-  for (const r of prev) {
-    if (!r.is_heading && (r.ingredient_id || r.made_here))
-      byName.set(r.name.trim().toLowerCase(), r);
-  }
-  return next.map((r) => {
-    if (r.is_heading) return r;
-    const old = byName.get(r.name.trim().toLowerCase());
-    return old
-      ? { ...r, ingredient_id: old.ingredient_id, made_here: old.made_here, id: r.id ?? old.id }
-      : r;
-  });
-}
-
-// One ingredient per line. Headings start with "#". Ingredients read
-// "name, quantity unit (note)" — matching how they show on the recipe.
-function rowsToMarkdown(rows: RecipeIngredientRow[]): string {
-  return rows
-    .map((r) => {
-      if (r.is_heading) return `# ${r.name}`.trimEnd();
-      const measure = [r.quantity, r.unit]
-        .map((s) => (s || "").trim())
-        .filter(Boolean)
-        .join(" ");
-      let line = `- ${r.name}`.trimEnd();
-      if (measure) line += `, ${measure}`;
-      if (r.note && r.note.trim()) line += ` (${r.note.trim()})`;
-      return line;
-    })
-    .join("\n");
-}
-
-function markdownToRows(text: string): RecipeIngredientRow[] {
-  const out: RecipeIngredientRow[] = [];
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
-
-    if (line.startsWith("#")) {
-      out.push({
-        id: null,
-        ingredient_id: null,
-        name: line.replace(/^#+\s*/, "").trim(),
-        quantity: "",
-        unit: "",
-        is_heading: true,
-      });
-      continue;
-    }
-
-    let body = line.replace(/^[-*]\s+/, "").trim();
-
-    // Trailing "(note)".
-    let note = "";
-    const noteMatch = body.match(/\(([^)]*)\)\s*$/);
-    if (noteMatch) {
-      note = noteMatch[1].trim();
-      body = body.slice(0, noteMatch.index).trim();
-    }
-
-    // Split "name, measure" on the last comma; parse a leading quantity.
-    let name = body;
-    let quantity = "";
-    let unit = "";
-    const ci = body.lastIndexOf(",");
-    if (ci !== -1) {
-      name = body.slice(0, ci).trim();
-      const measure = body.slice(ci + 1).trim();
-      const qm = measure.match(
-        /^(\d+\s+\d+\/\d+|\d+\/\d+|\d*\.?\d+)(?:\s+(.*))?$/,
-      );
-      if (qm) {
-        quantity = qm[1].trim();
-        unit = (qm[2] || "").trim();
-      } else {
-        unit = measure;
-      }
-    }
-
-    if (!name && !note) continue;
-    out.push({
-      id: null,
-      ingredient_id: null,
-      name,
-      quantity,
-      unit,
-      note: note || undefined,
-    });
-  }
-  return out;
-}
 
 // Structured recipe-ingredient editor: add from the shared catalog (or free
 // text), each with a recipe-specific quantity + unit. Serializes to a hidden
@@ -195,9 +98,10 @@ export default function RecipeIngredientsEditor({
     if (row.ingredient_id) return byId.get(row.ingredient_id) ?? null;
     return findItem(row.name, catalog) ?? null;
   }
-  const unlinkedCount = rows.filter(
+  const unlinked = rows.filter(
     (r) => !r.is_heading && !r.made_here && r.name.trim() && !linkFor(r),
-  ).length;
+  );
+  const unlinkedCount = unlinked.length;
   function addHeading() {
     setRows((r) => [...r, { ingredient_id: null, name: "", quantity: "", unit: "", is_heading: true }]);
   }
@@ -212,19 +116,19 @@ export default function RecipeIngredientsEditor({
   }
 
   function enterMarkdown() {
-    setMd(rowsToMarkdown(rows));
+    setMd(rowsToMarkdown(rows, catalog));
     setOpen(false);
     setLinking(null);
     setMode("markdown");
   }
   function exitMarkdown() {
-    setRows((prev) => carryLinks(markdownToRows(md), prev));
+    setRows((prev) => linkMarkdownRows(markdownToRows(md), prev, catalog));
     setMode("list");
   }
   function onMarkdownChange(value: string) {
     // Keep rows in sync as the user types so the hidden field stays current.
     setMd(value);
-    setRows((prev) => carryLinks(markdownToRows(value), prev));
+    setRows((prev) => linkMarkdownRows(markdownToRows(value), prev, catalog));
   }
 
   return (
@@ -257,6 +161,13 @@ export default function RecipeIngredientsEditor({
             }
             className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
           />
+          {unlinkedCount > 0 && (
+            <p className="mt-1 text-xs text-amber-700">
+              ⚠ Not in the catalog: {unlinked.map((r) => r.name.trim()).join(", ")}.
+              Use the catalog name, or tap “Done editing markdown” and link{" "}
+              {unlinkedCount === 1 ? "it" : "them"}.
+            </p>
+          )}
         </div>
       ) : (
         <>

@@ -41,14 +41,11 @@ function saveUsed(recipeId: string, used: Set<string>) {
   }
 }
 
-const THIRD = 1 / 3;
-const FACTORS = [THIRD, 0.5, 1, 1.5, 2, 3];
+// The common cases get a button each; anything else goes through Custom.
+const FACTORS = [0.5, 1, 2];
 
 function label(f: number) {
-  if (Math.abs(f - THIRD) < 1e-6) return "⅓×";
-  if (f === 0.5) return "½×";
-  if (f === 1.5) return "1½×";
-  return `${f}×`;
+  return f === 0.5 ? "½×" : `${f}×`;
 }
 
 // Custom scaling is entered as a percentage change: +25 → 1.25×, -40 → 0.6×.
@@ -77,6 +74,7 @@ export default function RecipeIngredients({
 }) {
   const [preset, setPreset] = useState(1);
   const [custom, setCustom] = useState("");
+  const [customOpen, setCustomOpen] = useState(false);
 
   // Name and photo come from the Item Catalog, as on the grocery list.
   const cat = useMemo(() => catalogMap(catalog), [catalog]);
@@ -110,58 +108,83 @@ export default function RecipeIngredients({
   const customInvalid = customActive && customFactor === null;
   // An invalid custom entry falls back to the selected preset so the list
   // never shows garbage while the user is mid-typing (e.g. just "-").
-  const factor = customFactor ?? preset;
+  const factor = (customOpen && customFactor) || preset;
+
+  const segment = (active: boolean) =>
+    `flex-1 rounded-lg px-3 py-2.5 text-base font-semibold transition-colors ${
+      active
+        ? "bg-emerald-600 text-white shadow-sm"
+        : "text-slate-700 hover:bg-white"
+    }`;
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-1">
-        <span className="mr-1 text-xs uppercase tracking-wide text-slate-400">
+      <div className="mb-4">
+        <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-slate-400">
           Scale
-        </span>
-        {FACTORS.map((f) => (
+        </div>
+        <div
+          role="group"
+          aria-label="Scale ingredients"
+          className="flex gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+        >
+          {FACTORS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={!customOpen && preset === f}
+              onClick={() => {
+                setPreset(f);
+                setCustomOpen(false);
+                setCustom("");
+              }}
+              className={segment(!customOpen && preset === f)}
+            >
+              {label(f)}
+            </button>
+          ))}
           <button
-            key={f}
-            onClick={() => {
-              setPreset(f);
-              setCustom("");
-            }}
-            className={`rounded-lg border px-3 py-2 text-sm font-medium sm:px-2.5 sm:py-1 ${
-              customFactor === null && preset === f
-                ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                : "border-slate-300 text-slate-600 hover:bg-slate-50"
-            }`}
+            type="button"
+            aria-pressed={customOpen}
+            aria-expanded={customOpen}
+            onClick={() => setCustomOpen(true)}
+            className={segment(customOpen)}
           >
-            {label(f)}
+            {customOpen && customFactor !== null
+              ? formatFactor(customFactor)
+              : "Custom"}
           </button>
-        ))}
-        <label className="ml-1 flex items-center gap-1 text-sm text-slate-600">
-          <span className="sr-only">Custom scale percentage</span>
-          <input
-            type="number"
-            step="any"
-            min={-99.9}
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-            placeholder="±%"
-            aria-invalid={customInvalid}
-            className={`w-20 rounded-lg border px-2 py-2 text-sm sm:py-1 ${
-              customFactor !== null
-                ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                : customInvalid
+        </div>
+        {customOpen && (
+          <label className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            <span>Change by</span>
+            <input
+              type="number"
+              step="any"
+              min={-99.9}
+              autoFocus
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              placeholder="±%"
+              aria-label="Custom scale percentage"
+              aria-invalid={customInvalid}
+              className={`w-24 rounded-lg border px-3 py-2 text-base ${
+                customInvalid
                   ? "border-red-400 text-red-600"
-                  : "border-slate-300"
-            }`}
-          />
-          <span>%</span>
-          {customFactor !== null && (
-            <span className="text-xs text-emerald-700">
-              = {formatFactor(customFactor)}
-            </span>
-          )}
-          {customInvalid && (
-            <span className="text-xs text-red-600">must be above -100</span>
-          )}
-        </label>
+                  : "border-emerald-600 text-emerald-700"
+              }`}
+            />
+            <span>%</span>
+            {customFactor !== null && (
+              <span className="text-emerald-700">
+                = {formatFactor(customFactor)}
+              </span>
+            )}
+            {customInvalid && (
+              <span className="text-red-600">must be above -100</span>
+            )}
+          </label>
+        )}
       </div>
 
       {usedCount > 0 && (

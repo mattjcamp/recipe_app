@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Recipe, RecipeIngredient, Family } from "@/lib/database.types";
 import { PHOTO_BUCKET, SIGNED_URL_TTL } from "@/lib/storage";
 import SimpleMarkdown, { markdownToPlain } from "@/components/SimpleMarkdown";
+import FramedPhoto from "@/components/FramedPhoto";
 
 // Public, read-only page for a shared recipe at /<family>/<recipe>.
 // Anyone can view a *published* recipe; Row Level Security keeps everything
@@ -88,10 +89,11 @@ export default async function PublicRecipePage({
       )}
 
       {photoUrl && (
-        <div className="mb-6 overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photoUrl} alt={recipe.title} className="w-full object-cover" />
-        </div>
+        <FramedPhoto
+          src={photoUrl}
+          alt={recipe.title}
+          className="mb-6 aspect-[4/3] max-h-[28rem] rounded-xl border border-slate-200"
+        />
       )}
 
       <section className="mb-6">

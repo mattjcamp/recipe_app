@@ -6,10 +6,10 @@ import { PHOTO_BUCKET, SIGNED_URL_TTL, photoPath } from "@/lib/storage";
 import { preparePhoto } from "@/lib/image";
 import { cachedFamilyId } from "@/lib/offline/familyId";
 import { queuePhoto } from "@/lib/offline/photos";
+import FramedPhoto from "@/components/FramedPhoto";
 
 // Shared photo capture/upload used by grocery items and catalog items.
-// Portrait frame (3:4) with object-contain so the full phone photo is shown,
-// not cropped to a landscape box. `persist` is a (path|null) server action,
+// Portrait frame (3:4); FramedPhoto shows the whole photo, never upscaled. `persist` is a (path|null) server action,
 // typically a bound setItemImage / setIngredientImage.
 //
 // `queueOffline` opts into keeping a shot that can't be uploaded right now: the
@@ -127,9 +127,12 @@ export default function PhotoCapture({
   return (
     <div>
       {url && (
-        <div className="mx-auto mb-2 flex aspect-[3/4] w-full max-w-xs items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt="Item" className="h-full w-full object-contain" />
+        <div className="mx-auto mb-2 max-w-xs">
+          <FramedPhoto
+            src={url}
+            alt="Item"
+            className="aspect-[3/4] border border-slate-200"
+          />
         </div>
       )}
 

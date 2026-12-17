@@ -5,6 +5,11 @@ import { createClient } from "@/lib/supabase/client";
 import { PHOTO_BUCKET, SIGNED_URL_TTL, photoPath } from "@/lib/storage";
 import { preparePhoto } from "@/lib/image";
 import { setRecipeImage } from "../actions";
+import FramedPhoto from "@/components/FramedPhoto";
+
+// Frame shared by the photo and its loading placeholder, so nothing below
+// moves when the photo appears.
+const FRAME = "mb-2 aspect-[4/3] max-h-80";
 
 // One stable photo slot for the recipe screen. It is never remounted while the
 // screen loads: the photo URL is re-signed and the family id arrives a moment
@@ -69,15 +74,9 @@ export default function RecipePhoto({
   return (
     <div className="mb-5">
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={url}
-          alt="Recipe"
-          className="mb-2 h-48 w-full rounded-lg object-cover"
-        />
+        <FramedPhoto src={url} alt="Recipe" className={FRAME} />
       ) : loading ? (
-        // Same size as the photo, so nothing below moves when it appears.
-        <div className="mb-2 h-48 w-full rounded-lg bg-slate-100" />
+        <div className={`${FRAME} w-full rounded-lg bg-slate-100`} />
       ) : canEdit ? (
         <div className="mb-2 flex h-32 w-full items-center justify-center rounded-lg border border-dashed border-slate-300 text-sm text-slate-400">
           No photo yet

@@ -1,7 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import type { PickerItem } from "@/components/ItemPicker";
-import RecipeForm from "@/components/RecipeForm";
-import { createRecipe } from "../actions";
+import { aiRecipesConfigured } from "@/lib/recipeGenerate";
+import NewRecipe from "./NewRecipe";
+
+// "Create with AI" waits on Claude, which can take longer than the default
+// function timeout.
+export const maxDuration = 120;
 
 export default async function NewRecipePage({
   searchParams,
@@ -25,18 +29,10 @@ export default async function NewRecipePage({
         </p>
       )}
 
-      <form action={createRecipe} className="flex flex-col gap-3">
-        <RecipeForm
-          ingredientRows={[]}
-          catalog={
-            (catalog as PickerItem[]) ??
-            []
-          }
-        />
-        <button className="rounded-lg bg-emerald-600 px-3 py-2 font-medium text-white hover:bg-emerald-700">
-          Save recipe
-        </button>
-      </form>
+      <NewRecipe
+        catalog={(catalog as PickerItem[]) ?? []}
+        aiEnabled={aiRecipesConfigured()}
+      />
     </div>
   );
 }

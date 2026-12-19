@@ -5,6 +5,11 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentFamily } from "@/lib/family";
 import { parseRecipeFromHtml, type ParsedRecipe } from "@/lib/recipeImport";
+import {
+  generateRecipe,
+  type ExampleRecipe,
+  type GenerateResult,
+} from "@/lib/recipeGenerate";
 
 // Result of an import attempt.
 //
@@ -92,6 +97,77 @@ export async function importRecipeFromUrl(rawUrl: string): Promise<ImportResult>
 
   const html = (await res.text()).slice(0, 3_000_000);
   return { ok: true, recipe: parseRecipeFromHtml(html, u.toString()) };
+}
+
+// Draft a recipe with Claude from a short prompt ("Chicken soup"). Gives
+// Claude the family's Item Catalog, categories and two recent recipes so the
+// draft follows the house style. Returns fields for review; saves nothing.
+export async function generateRecipeWithAI(
+  rawPrompt: string,
+): Promise<GenerateResult> {
+  const prompt = String(rawPrompt ?? "").trim().slice(0, 1000);
+  if (!prompt) return { ok: false, message: "Type what you'd like to make." };
+
+  const family = await getCurrentFamily();
+  if (!family) return { ok: false, message: "Sign in to create recipes." };
+
+  const supabase = await createClient();
+  const [{ data: catalog }, { data: recipes }] = await Promise.all([
+    supabase
+      .from("ingredients")
+      .select("id, name, aliases")
+      .order("name", { ascending: true }),
+    supabase
+      .from("recipes")
+      .select("id, title, category, description, instructions")
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+
+  const categories = [
+    ...new Set(
+      (recipes ?? [])
+        .map((r) => (r.category ?? "").trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  // Two recent recipes that have steps make good style examples.
+  const picked = (recipes ?? [])
+    .filter((r) => (r.instructions ?? "").trim())
+    .slice(0, 2);
+  let examples: ExampleRecipe[] = [];
+  if (picked.length) {
+    const { data: rows } = await supabase
+      .from("recipe_ingredients")
+      .select("recipe_id, free_text, quantity, unit, note, is_heading, sort_order")
+      .in(
+        "recipe_id",
+        picked.map((r) => r.id),
+      )
+      .order("sort_order", { ascending: true });
+    examples = picked.map((r) => ({
+      title: r.title,
+      category: r.category,
+      description: r.description,
+      instructions: r.instructions,
+      ingredients: (rows ?? [])
+        .filter((i) => i.recipe_id === r.id)
+        .map((i) => ({
+          free_text: i.free_text ?? "",
+          quantity: i.quantity,
+          unit: i.unit,
+          note: i.note,
+          is_heading: !!i.is_heading,
+        })),
+    }));
+  }
+
+  return generateRecipe(prompt, {
+    catalog: (catalog ?? []) as { id: string; name: string; aliases: string[] | null }[],
+    categories,
+    examples,
+  });
 }
 
 type IngredientRowInput = {

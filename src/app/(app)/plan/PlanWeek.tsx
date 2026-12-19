@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useOnline } from "@/lib/useOnline";
 import { useItemThumbs } from "@/lib/useItemThumbs";
 import { withDeadline } from "@/lib/offline/deadline";
+import { trackSync } from "@/lib/offline/activity";
 import {
   getCachedPlanEntries,
   replacePlanEntries,
@@ -143,12 +144,14 @@ export default function PlanWeek({
 
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
 
-    const { data, error } = await withDeadline((signal) =>
-      supabase
-        .from("meal_plan_entries")
-        .select("*")
-        .order("sort_order", { ascending: true })
-        .abortSignal(signal),
+    const { data, error } = await trackSync(() =>
+      withDeadline((signal) =>
+        supabase
+          .from("meal_plan_entries")
+          .select("*")
+          .order("sort_order", { ascending: true })
+          .abortSignal(signal),
+      ),
     );
     if (error) {
       // A timeout on a weak signal isn't worth a red banner when the cached

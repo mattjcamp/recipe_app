@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingState } from "@/components/Spinner";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
@@ -228,7 +229,7 @@ export default function ItemDetail({
   }, [itemId, listId]);
 
   if (item === undefined) {
-    return <p className="text-sm text-slate-500">Loading…</p>;
+    return <LoadingState />;
   }
   if (item === null) {
     return (

@@ -1,6 +1,7 @@
 "use client";
 
 import { withDeadline } from "@/lib/offline/deadline";
+import { trackSync } from "@/lib/offline/activity";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -111,12 +112,14 @@ export default function ListItems({
         const supabase = createClient();
         // Deadline: the local list is already on screen, so a stalled
         // refresh should give up quietly rather than hold the effect open.
-        const { data } = await withDeadline((signal) =>
-          supabase
-            .from("grocery_list_items")
-            .select("*")
-            .eq("list_id", listId)
-            .abortSignal(signal),
+        const { data } = await trackSync(() =>
+          withDeadline((signal) =>
+            supabase
+              .from("grocery_list_items")
+              .select("*")
+              .eq("list_id", listId)
+              .abortSignal(signal),
+          ),
         );
         if (data) {
           await reconcileListItems(listId, data as GroceryListItem[]);

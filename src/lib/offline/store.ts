@@ -10,6 +10,7 @@ import type {
 } from "@/lib/database.types";
 import { deadline, OP_TIMEOUT_MS } from "./deadline";
 import { syncPhotos } from "./photos";
+import { trackSync } from "./activity";
 import { findItem, itemKey } from "@/lib/itemKey";
 import {
   idbGetAll,
@@ -399,7 +400,12 @@ export async function sync(): Promise<void> {
   syncingSince = Date.now();
   try {
     const before = await pendingCount();
-    const result = await drainOutbox(applyToSupabase);
+    // Only an outbox with something in it is worth showing as "syncing";
+    // the empty case runs on every foreground and finishes at once.
+    const result =
+      before > 0
+        ? await trackSync(() => drainOutbox(applyToSupabase))
+        : await drainOutbox(applyToSupabase);
     if (result.ok) {
       retryDelay = RETRY_BASE_MS; // connection is healthy again
       cancelRetry();

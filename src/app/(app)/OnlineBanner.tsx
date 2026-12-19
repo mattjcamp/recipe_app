@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useOnline } from "@/lib/useOnline";
 import { usePendingCount } from "@/lib/offline/usePending";
 import { sync } from "@/lib/offline/store";
+import { useSyncing } from "@/lib/offline/activity";
+import Spinner from "@/components/Spinner";
 
 // Connectivity / sync status strip above the nav.
 //
@@ -17,6 +19,7 @@ export default function OnlineBanner() {
   const online = useOnline();
   const pending = usePendingCount();
   const [retrying, setRetrying] = useState(false);
+  const syncing = useSyncing();
 
   if (online && pending === 0) return null;
 
@@ -46,7 +49,8 @@ export default function OnlineBanner() {
   // connection is too weak to finish one.
   return (
     <div className="flex items-center justify-center gap-2 bg-slate-100 px-4 py-2 text-center text-sm text-slate-600">
-      <span>{changes} waiting to sync…</span>
+      {syncing && <Spinner className="text-emerald-600" />}
+      <span>{syncing ? `Syncing ${changes}…` : `${changes} waiting to sync…`}</span>
       <button
         onClick={retry}
         disabled={retrying}

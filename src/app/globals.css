@@ -45,3 +45,138 @@ body {
     line-height: 1.55;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Loading and syncing animations (LoadingScreen, BootSplash, SyncIndicator,
+   Spinner).
+--------------------------------------------------------------------------- */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spinner {
+  animation: spin 0.8s linear infinite;
+}
+
+.loading-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+.loading-screen__mark {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.loading-screen__mark img {
+  border-radius: 18px;
+  animation: loading-breathe 1.6s ease-in-out infinite;
+}
+.loading-screen__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 4px solid rgb(5 150 105 / 0.15);
+  border-top-color: #059669;
+  animation: spin 0.9s linear infinite;
+}
+.loading-screen__label {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+  color: #334155;
+}
+.loading-screen__hint {
+  margin: 0;
+  max-width: 18rem;
+  font-size: var(--text-sm);
+  color: #64748b;
+  opacity: 0;
+  animation: loading-fade-in 0.4s ease 4s forwards;
+}
+@keyframes loading-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.92);
+  }
+}
+@keyframes loading-fade-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* The launch splash: hidden for the first moment (a quick launch never sees
+   it), then fades in, and gives up after 20s if scripts never arrive. */
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background);
+  opacity: 0;
+  animation:
+    loading-fade-in 0.2s ease 0.3s forwards,
+    boot-give-up 0.3s ease 20s forwards;
+}
+@keyframes boot-give-up {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Indeterminate progress bar pinned to the top edge while syncing. */
+.sync-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: 3px;
+  overflow: hidden;
+  background: rgb(5 150 105 / 0.15);
+}
+.sync-bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: #059669;
+  border-radius: 3px;
+  animation: sync-slide 1.1s ease-in-out infinite;
+}
+@keyframes sync-slide {
+  from {
+    left: -40%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .loading-screen__ring,
+  .sync-bar::before {
+    animation-duration: 2.4s;
+  }
+  .loading-screen__mark img {
+    animation: none;
+  }
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingState } from "@/components/Spinner";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -227,7 +228,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
   }, [recipeId, online]);
 
   if (recipe === undefined) {
-    return <p className="text-sm text-slate-500">Loading…</p>;
+    return <LoadingState />;
   }
 
   if (recipe === null) {

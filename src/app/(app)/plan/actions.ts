@@ -13,8 +13,8 @@ import {
 import { parseQuantity } from "@/lib/quantity";
 import type { GroceryList } from "@/lib/database.types";
 
-// Gather every recipe in the week's plan, collect their ingredients, and add the
-// ones not already in the pantry or on the grocery list.
+// Gather every recipe and catalog item in the week's plan, collect what they
+// need, and add the ones not already in the pantry or on the grocery list.
 export async function addPlanToGroceryList() {
   const family = await getCurrentFamily();
   if (!family) redirect("/onboarding");
@@ -24,27 +24,37 @@ export async function addPlanToGroceryList() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // 1. Recipe ids in the plan (recipe entries directly + any legacy meal entries).
+  // 1. What the plan holds: recipes, and catalog items placed on their own
+  //    (directly, or inside a legacy meal entry). Notes aren't shopping.
   const { data: entries } = await supabase
     .from("meal_plan_entries")
-    .select("recipe_id, meal_id");
+    .select("recipe_id, meal_id, ingredient_id");
 
   const recipeIds = new Set<string>();
   const mealIds = new Set<string>();
+  // One element per occurrence: an item planned twice is needed twice.
+  const itemIds: string[] = [];
   for (const e of entries ?? []) {
     if (e.recipe_id) recipeIds.add(e.recipe_id);
     if (e.meal_id) mealIds.add(e.meal_id);
+    if (e.ingredient_id) itemIds.push(e.ingredient_id);
   }
   if (mealIds.size > 0) {
     const { data: mr } = await supabase
       .from("meal_recipes")
-      .select("recipe_id")
+      .select("recipe_id, ingredient_id")
       .in("meal_id", [...mealIds]);
-    for (const row of mr ?? []) recipeIds.add(row.recipe_id);
+    for (const row of mr ?? []) {
+      if (row.recipe_id) recipeIds.add(row.recipe_id);
+      if (row.ingredient_id) itemIds.push(row.ingredient_id);
+    }
   }
 
-  if (recipeIds.size === 0) {
-    redirect("/plan?msg=" + encodeURIComponent("No recipes in the plan yet."));
+  if (recipeIds.size === 0 && itemIds.length === 0) {
+    redirect(
+      "/plan?msg=" +
+        encodeURIComponent("No recipes or items in the plan yet."),
+    );
   }
 
   // 2. Target grocery list: the favorite, else the oldest.
@@ -99,6 +109,41 @@ export async function addPlanToGroceryList() {
   const homemade = new Set<string>(); // names, for the result message
   const expanded = new Set<string>(); // recipe ids already pulled in
   let pending = [...recipeIds];
+
+  // Catalog items planned on their own go through the same rules as a recipe
+  // line for that item: a homemade one not in the pantry pulls in its recipe.
+  const itemCatalogIds = [...new Set(itemIds)];
+  if (itemCatalogIds.length > 0) {
+    const { data: ings } = await supabase
+      .from("ingredients")
+      .select("id, name, default_unit, location_id, recipe_id")
+      .in("id", itemCatalogIds);
+    for (const i of ings ?? [])
+      ingMap.set(i.id, {
+        name: i.name,
+        default_unit: i.default_unit,
+        location_id: i.location_id,
+        recipe_id: i.recipe_id,
+      });
+    const extra = new Set<string>();
+    for (const id of itemIds) {
+      const cat = ingMap.get(id);
+      if (!cat) continue; // deleted from the catalog since
+      if (cat.recipe_id && !inPantry.has(id)) {
+        homemade.add(cat.name);
+        if (!recipeIds.has(cat.recipe_id)) extra.add(cat.recipe_id);
+        continue;
+      }
+      recIngs.push({
+        ingredient_id: id,
+        free_text: cat.name,
+        unit: cat.default_unit,
+        quantity: null, // counts as 1
+      });
+    }
+    pending = [...pending, ...extra];
+  }
+
   while (pending.length > 0) {
     for (const id of pending) expanded.add(id);
     const { data: rows } = await supabase

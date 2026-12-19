@@ -1,14 +1,18 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Meal, Recipe } from "@/lib/database.types";
-import MealEditor from "./MealEditor";
+import MealEditor, { type MealPartRow } from "./MealEditor";
 
-type MealRecipeJoin = {
+type One<T> = T | T[] | null; // PostgREST to-one embed; typed loosely
+type MealPartJoin = {
   id: string;
-  recipe_id: string;
-  // PostgREST returns a to-one embed; supabase-js types it loosely.
-  recipes: { title: string } | { title: string }[] | null;
+  recipe_id: string | null;
+  ingredient_id: string | null;
+  note: string | null;
+  recipes: One<{ title: string }>;
+  ingredients: One<{ name: string }>;
 };
+const one = <T,>(v: One<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v);
 
 export default async function MealDetailPage({
   params,
@@ -27,11 +31,17 @@ export default async function MealDetailPage({
   if (!meal) notFound();
   const m = meal as Meal;
 
-  const [{ data: mealRecipes }, { data: recipes }, { data: ingRows }] =
-    await Promise.all([
+  const [
+    { data: mealRecipes },
+    { data: recipes },
+    { data: ingRows },
+    { data: catalog },
+  ] = await Promise.all([
       supabase
         .from("meal_recipes")
-        .select("id, recipe_id, recipes(title)")
+        .select(
+          "id, recipe_id, ingredient_id, note, recipes(title), ingredients(name)",
+        )
         .eq("meal_id", id)
         .order("sort_order", { ascending: true }),
       supabase
@@ -42,16 +52,27 @@ export default async function MealDetailPage({
       supabase
         .from("recipe_ingredients")
         .select("recipe_id, free_text, is_heading"),
+      supabase.from("ingredients").select("id, name, image_path").order("name"),
     ]);
 
-  const rows = ((mealRecipes as MealRecipeJoin[]) ?? []).map((mr) => {
-    const rec = Array.isArray(mr.recipes) ? mr.recipes[0] : mr.recipes;
-    return {
-      id: mr.id,
-      recipe_id: mr.recipe_id,
-      title: rec?.title ?? "(untitled)",
-    };
-  });
+  const rows: MealPartRow[] = ((mealRecipes as MealPartJoin[]) ?? []).map(
+    (mp) =>
+      mp.recipe_id
+        ? {
+            id: mp.id,
+            kind: "recipe",
+            refId: mp.recipe_id,
+            label: one(mp.recipes)?.title ?? "(untitled)",
+          }
+        : mp.ingredient_id
+          ? {
+              id: mp.id,
+              kind: "item",
+              refId: mp.ingredient_id,
+              label: one(mp.ingredients)?.name ?? "(removed)",
+            }
+          : { id: mp.id, kind: "note", refId: "", label: "", note: mp.note ?? "" },
+  );
 
   // Collect ingredient names per recipe so the picker can search on them.
   const ingredientsByRecipe = new Map<string, string[]>();
@@ -82,6 +103,10 @@ export default async function MealDetailPage({
         initialName={m.name}
         initialRecipes={rows}
         allRecipes={allRecipes}
+        catalog={
+          (catalog as { id: string; name: string; image_path: string | null }[]) ??
+          []
+        }
       />
     </div>
   );

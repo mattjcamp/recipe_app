@@ -248,6 +248,9 @@ begin
   update recipe_ingredients set ingredient_id = t.id where ingredient_id = f.id;
   update grocery_list_items set ingredient_id = t.id where ingredient_id = f.id;
   update pantry_items       set ingredient_id = t.id where ingredient_id = f.id;
+  -- Meal and plan rows (columns added by meal_items.sql).
+  update meal_recipes       set ingredient_id = t.id where ingredient_id = f.id;
+  update meal_plan_entries  set ingredient_id = t.id where ingredient_id = f.id;
   delete from ingredients where id = f.id;
 
   -- Fill any details the surviving item is missing. Items have exactly one

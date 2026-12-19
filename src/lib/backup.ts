@@ -59,10 +59,12 @@ export const FOREIGN_KEYS: Record<string, { field: string; ref: BackupTable }[]>
   meal_recipes: [
     { field: "meal_id", ref: "meals" },
     { field: "recipe_id", ref: "recipes" },
+    { field: "ingredient_id", ref: "ingredients" },
   ],
   meal_plan_entries: [
     { field: "meal_id", ref: "meals" },
     { field: "recipe_id", ref: "recipes" },
+    { field: "ingredient_id", ref: "ingredients" },
   ],
 };
 

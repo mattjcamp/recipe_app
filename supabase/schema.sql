@@ -222,7 +222,8 @@ create table pantry_items (
 );
 
 -- =============================================================================
--- Meals — a named collection of recipes (later scheduled on a weekly plan)
+-- Meals — a named collection of recipes, catalog items and markdown notes
+-- (scheduled on the weekly plan). See meal_items.sql.
 -- =============================================================================
 create table meals (
   id         uuid primary key default gen_random_uuid(),
@@ -236,17 +237,21 @@ create index on meals (family_id);
 create table meal_recipes (
   id         uuid primary key default gen_random_uuid(),
   meal_id    uuid not null references meals(id) on delete cascade,
-  recipe_id  uuid not null references recipes(id) on delete cascade,
+  recipe_id  uuid references recipes(id) on delete cascade,
+  ingredient_id uuid references ingredients(id) on delete cascade,
+  note       text,                           -- markdown
   sort_order int not null default 0,
   created_at timestamptz not null default now(),
-  unique (meal_id, recipe_id)
+  unique (meal_id, recipe_id),
+  constraint meal_recipes_target check (num_nonnulls(recipe_id, ingredient_id, note) = 1)
 );
 create index on meal_recipes (meal_id);
 create index on meal_recipes (recipe_id);
 
 -- =============================================================================
--- Weekly meal plan — one persistent week; each entry places a meal OR a recipe
--- on a day of week (0=Sun .. 6=Sat). No calendar dates / history.
+-- Weekly meal plan — one persistent week; each entry places a meal, a recipe,
+-- a catalog item or a markdown note on a day of week (0=Sun .. 6=Sat).
+-- No calendar dates / history.
 -- =============================================================================
 create table meal_plan_entries (
   id          uuid primary key default gen_random_uuid(),
@@ -254,9 +259,12 @@ create table meal_plan_entries (
   day_of_week int not null default 0 check (day_of_week between 0 and 6),
   meal_id     uuid references meals(id) on delete cascade,
   recipe_id   uuid references recipes(id) on delete cascade,
+  ingredient_id uuid references ingredients(id) on delete cascade,
+  note        text,                          -- markdown
   sort_order  int not null default 0,
   created_at  timestamptz not null default now(),
-  check (meal_id is not null or recipe_id is not null)
+  constraint meal_plan_entries_target
+    check (num_nonnulls(meal_id, recipe_id, ingredient_id, note) >= 1)
 );
 create index on meal_plan_entries (family_id);
 

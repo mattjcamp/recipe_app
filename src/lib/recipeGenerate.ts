@@ -169,8 +169,19 @@ function toRecipe(raw: unknown, catalog: CatalogLike[]): GeneratedRecipe | null 
   };
 }
 
+// The key as pasted into the hosting dashboard, minus stray whitespace,
+// quotes or a copied "ANTHROPIC_API_KEY=" prefix, which all make the API
+// reject an otherwise good key.
+function apiKey(): string {
+  return (process.env.ANTHROPIC_API_KEY ?? "")
+    .trim()
+    .replace(/^ANTHROPIC_API_KEY\s*=\s*/, "")
+    .replace(/^["']|["']$/g, "")
+    .trim();
+}
+
 export function aiRecipesConfigured(): boolean {
-  return !!process.env.ANTHROPIC_API_KEY;
+  return !!apiKey();
 }
 
 export async function generateRecipe(
@@ -189,7 +200,7 @@ export async function generateRecipe(
     };
   }
 
-  const client = new Anthropic();
+  const client = new Anthropic({ apiKey: apiKey() });
   let response: Anthropic.Beta.BetaMessage;
   try {
     response = await client.beta.messages.create({
@@ -208,9 +219,14 @@ export async function generateRecipe(
     });
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError) {
+      const key = apiKey();
+      console.error("Claude API key rejected", error.message);
       return {
         ok: false,
-        message: "The Claude API key was rejected. Check ANTHROPIC_API_KEY.",
+        message:
+          `The Claude API key was rejected. Check ANTHROPIC_API_KEY ` +
+          `(the app sees a ${key.length}-character key starting "${key.slice(0, 10)}…"; ` +
+          `Claude API keys start "sk-ant-api").`,
       };
     }
     if (error instanceof Anthropic.RateLimitError) {

@@ -52,7 +52,7 @@ export default async function MealDetailPage({
       supabase
         .from("recipe_ingredients")
         .select("recipe_id, free_text, is_heading"),
-      supabase.from("ingredients").select("id, name").order("name"),
+      supabase.from("ingredients").select("id, name, image_path").order("name"),
     ]);
 
   const rows: MealPartRow[] = ((mealRecipes as MealPartJoin[]) ?? []).map(
@@ -103,7 +103,10 @@ export default async function MealDetailPage({
         initialName={m.name}
         initialRecipes={rows}
         allRecipes={allRecipes}
-        catalog={(catalog as { id: string; name: string }[]) ?? []}
+        catalog={
+          (catalog as { id: string; name: string; image_path: string | null }[]) ??
+          []
+        }
       />
     </div>
   );

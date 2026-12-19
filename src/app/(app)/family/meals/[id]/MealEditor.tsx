@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { useItemThumbs } from "@/lib/useItemThumbs";
 import NoteForm from "@/components/NoteForm";
 import SimpleMarkdown from "@/components/SimpleMarkdown";
 
@@ -15,7 +16,7 @@ export type MealPartRow = {
   label: string;
   note?: string;
 };
-type CatalogOption = { id: string; name: string };
+type CatalogOption = { id: string; name: string; image_path: string | null };
 type RecipeOption = {
   id: string;
   title: string;
@@ -65,6 +66,15 @@ export default function MealEditor({
       return r.title.toLowerCase().includes(q) || r.ingredients.includes(q);
     });
   }, [rows, allRecipes, query, category]);
+
+  // Photos for the catalog items in this meal.
+  const photoPath = useMemo(
+    () => new Map(catalog.map((c) => [c.id, c.image_path])),
+    [catalog],
+  );
+  const thumbs = useItemThumbs(
+    rows.filter((r) => r.kind === "item").map((r) => photoPath.get(r.refId)),
+  );
 
   const allUsed =
     rows.filter((r) => r.kind === "recipe").length >= allRecipes.length;
@@ -249,9 +259,15 @@ export default function MealEditor({
                       : "items-center border-slate-200 bg-white"
                   }`}
                 >
-                  <span>
-                    {row.kind === "recipe" ? "📖" : row.kind === "item" ? "🛒" : "📝"}
-                  </span>
+                  {row.kind === "recipe" && <span>📖</span>}
+                  {row.kind === "item" && thumbs[photoPath.get(row.refId) ?? ""] && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={thumbs[photoPath.get(row.refId) ?? ""]}
+                      alt=""
+                      className="h-8 w-8 shrink-0 rounded object-cover"
+                    />
+                  )}
                   {row.kind === "note" ? (
                     <button
                       type="button"
@@ -392,7 +408,7 @@ export default function MealEditor({
                         onClick={() => addItem(c)}
                         className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-emerald-50"
                       >
-                        <span className="truncate">🛒 {c.name}</span>
+                        <span className="truncate">{c.name}</span>
                         <span className="shrink-0 font-medium text-emerald-700">
                           + Add
                         </span>

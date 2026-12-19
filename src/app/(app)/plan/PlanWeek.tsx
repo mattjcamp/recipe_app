@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useOnline } from "@/lib/useOnline";
+import { useItemThumbs } from "@/lib/useItemThumbs";
 import { withDeadline } from "@/lib/offline/deadline";
 import {
   getCachedPlanEntries,
@@ -51,11 +52,11 @@ function kindOf(e: {
   return "note";
 }
 
-const ICON: Record<PlanEntryKind, string> = {
+// Catalog items and notes show no icon: an item shows its photo when it has
+// one, otherwise just its name.
+const ICON: Partial<Record<PlanEntryKind, string>> = {
   meal: "🍽️",
   recipe: "📖",
-  item: "🛒",
-  note: "📝",
 };
 // `search` includes the title + ingredient names (lowercased) for filtering.
 type RecipeOption = Option & { category: string | null; search: string };
@@ -85,7 +86,7 @@ export default function PlanWeek({
   familyId: string;
   meals: Option[];
   recipes: RecipeOption[];
-  items: Option[]; // the Item Catalog
+  items: (Option & { image_path?: string | null })[]; // the Item Catalog
   mealParts: MealPart[]; // in sort order
   recipeThumbs?: Record<string, string>;
 }) {
@@ -361,6 +362,16 @@ export default function PlanWeek({
   }
 
   // Notes can always be added, so the adder is always shown.
+  // Photos of the catalog items on the plan (signed on the client, cached
+  // for offline like the grocery list's thumbnails).
+  const itemPhotoPath = useMemo(
+    () => new Map(items.map((i) => [i.id, i.image_path ?? null])),
+    [items],
+  );
+  const itemThumbs = useItemThumbs(
+    entries.filter((e) => e.kind === "item").map((e) => itemPhotoPath.get(e.refId)),
+  );
+
   const noOptions =
     mealOpts.length === 0 && recipes.length === 0 && items.length === 0;
 
@@ -401,7 +412,11 @@ export default function PlanWeek({
                       key={e.id}
                       entry={e}
                       thumb={
-                        e.kind === "recipe" ? recipeThumbs[e.refId] : undefined
+                        e.kind === "recipe"
+                          ? recipeThumbs[e.refId]
+                          : e.kind === "item"
+                            ? itemThumbs[itemPhotoPath.get(e.refId) ?? ""]
+                            : undefined
                       }
                       online={online}
                       first={i === 0}
@@ -498,9 +513,9 @@ function PlanRow({
           alt=""
           className="h-10 w-10 shrink-0 rounded object-cover"
         />
-      ) : (
+      ) : ICON[e.kind] ? (
         <span className="text-lg">{ICON[e.kind]}</span>
-      )}
+      ) : null}
       {e.kind === "note" ? (
         online ? (
           <button
@@ -741,7 +756,7 @@ function DayAdder({
                   onClick={() => pick({ kind: "item", id: i.id })}
                   className={option}
                 >
-                  🛒 {i.name}
+                  {i.name}
                 </button>
               </li>
             ))}

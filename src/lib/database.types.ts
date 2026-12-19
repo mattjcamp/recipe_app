@@ -38,7 +38,10 @@ export interface Meal {
 export interface MealRecipe {
   id: string;
   meal_id: string;
-  recipe_id: string;
+  // Exactly one of these three is set.
+  recipe_id: string | null;
+  ingredient_id: string | null;
+  note: string | null; // markdown
   sort_order: number;
   created_at: string;
 }
@@ -49,6 +52,8 @@ export interface MealPlanEntry {
   day_of_week: number; // 0=Sun .. 6=Sat
   meal_id: string | null;
   recipe_id: string | null;
+  ingredient_id: string | null; // an Item Catalog item
+  note: string | null; // markdown
   sort_order: number;
   created_at: string;
 }

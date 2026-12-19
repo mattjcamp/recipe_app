@@ -9,12 +9,54 @@ import {
   getCachedPlanEntries,
   replacePlanEntries,
   type CachedPlanEntry,
+  type PlanEntryKind,
 } from "@/lib/offline/plan";
+import NoteForm from "@/components/NoteForm";
+import SimpleMarkdown from "@/components/SimpleMarkdown";
 
-// The cached shape plus the display label, which is resolved from the meal and
-// recipe lists the server rendered rather than stored.
+// The cached shape plus the display label, which is resolved from the meal,
+// recipe and catalog lists the server rendered rather than stored.
 type Entry = CachedPlanEntry & { label: string };
 type Option = { id: string; name: string };
+// One part of a saved meal: exactly one of recipe, catalog item or note.
+export type MealPart = {
+  meal_id: string;
+  recipe_id: string | null;
+  ingredient_id: string | null;
+  note: string | null;
+};
+// What the day adder hands back.
+type AddChoice =
+  | { kind: "meal" | "recipe" | "item"; id: string }
+  | { kind: "note"; text: string };
+
+// The meal_plan_entries columns for one recipe / item / note.
+function target(kind: PlanEntryKind, refId: string, note?: string | null) {
+  return {
+    meal_id: kind === "meal" ? refId : null,
+    recipe_id: kind === "recipe" ? refId : null,
+    ingredient_id: kind === "item" ? refId : null,
+    note: kind === "note" ? (note ?? "") : null,
+  };
+}
+
+function kindOf(e: {
+  meal_id: string | null;
+  recipe_id: string | null;
+  ingredient_id?: string | null;
+}): PlanEntryKind {
+  if (e.meal_id) return "meal";
+  if (e.recipe_id) return "recipe";
+  if (e.ingredient_id) return "item";
+  return "note";
+}
+
+const ICON: Record<PlanEntryKind, string> = {
+  meal: "🍽️",
+  recipe: "📖",
+  item: "🛒",
+  note: "📝",
+};
 // `search` includes the title + ingredient names (lowercased) for filtering.
 type RecipeOption = Option & { category: string | null; search: string };
 
@@ -36,33 +78,35 @@ export default function PlanWeek({
   familyId,
   meals,
   recipes,
-  mealRecipes,
+  items,
+  mealParts,
   recipeThumbs = {},
 }: {
   familyId: string;
   meals: Option[];
   recipes: RecipeOption[];
-  mealRecipes: { meal_id: string; recipe_id: string }[];
+  items: Option[]; // the Item Catalog
+  mealParts: MealPart[]; // in sort order
   recipeThumbs?: Record<string, string>;
 }) {
   const supabase = createClient();
   const online = useOnline();
 
-  // Meals and their recipes are stateful so a day saved as a new meal shows up
+  // Meals and their parts are stateful so a day saved as a new meal shows up
   // in the picker without a reload.
   const [mealOpts, setMealOpts] = useState<Option[]>(meals);
-  const [mealRecipeRows, setMealRecipeRows] = useState(mealRecipes);
+  const [mealPartRows, setMealPartRows] = useState(mealParts);
 
-  // meal id -> its recipe ids (adding a meal expands into these recipes)
-  const recipesByMeal = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const mr of mealRecipeRows) {
-      const arr = map.get(mr.meal_id) ?? [];
-      arr.push(mr.recipe_id);
-      map.set(mr.meal_id, arr);
+  // meal id -> its parts (adding a meal expands into these)
+  const partsByMeal = useMemo(() => {
+    const map = new Map<string, MealPart[]>();
+    for (const mp of mealPartRows) {
+      const arr = map.get(mp.meal_id) ?? [];
+      arr.push(mp);
+      map.set(mp.meal_id, arr);
     }
     return map;
-  }, [mealRecipeRows]);
+  }, [mealPartRows]);
 
   const [entries, setEntries] = useState<Entry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -72,11 +116,15 @@ export default function PlanWeek({
   const loaded = useRef(false);
 
   const labelFor = useCallback(
-    (kind: "meal" | "recipe", refId: string) =>
-      (kind === "meal"
-        ? mealOpts.find((m) => m.id === refId)?.name
-        : recipes.find((r) => r.id === refId)?.name) ?? "(removed)",
-    [mealOpts, recipes],
+    (kind: PlanEntryKind, refId: string) =>
+      kind === "note"
+        ? ""
+        : ((kind === "meal"
+            ? mealOpts.find((m) => m.id === refId)?.name
+            : kind === "item"
+              ? items.find((i) => i.id === refId)?.name
+              : recipes.find((r) => r.id === refId)?.name) ?? "(removed)"),
+    [mealOpts, recipes, items],
   );
 
   // Cache first, then refresh. Reading the local copy before touching the
@@ -108,16 +156,14 @@ export default function PlanWeek({
       return;
     }
 
-    const rows: CachedPlanEntry[] = (data ?? []).map((e) => {
-      const kind: "meal" | "recipe" = e.meal_id ? "meal" : "recipe";
-      return {
-        id: e.id,
-        day_of_week: e.day_of_week,
-        sort_order: e.sort_order,
-        kind,
-        refId: (e.meal_id ?? e.recipe_id) as string,
-      };
-    });
+    const rows: CachedPlanEntry[] = (data ?? []).map((e) => ({
+      id: e.id,
+      day_of_week: e.day_of_week,
+      sort_order: e.sort_order,
+      kind: kindOf(e),
+      refId: (e.meal_id ?? e.recipe_id ?? e.ingredient_id ?? "") as string,
+      note: e.note ?? null,
+    }));
     await replacePlanEntries(rows);
     setEntries(withLabels(rows));
   }, [supabase, labelFor]);
@@ -131,12 +177,13 @@ export default function PlanWeek({
   useEffect(() => {
     if (!loaded.current) return;
     void replacePlanEntries(
-      entries.map(({ id, day_of_week, sort_order, kind, refId }) => ({
+      entries.map(({ id, day_of_week, sort_order, kind, refId, note }) => ({
         id,
         day_of_week,
         sort_order,
         kind,
         refId,
+        note,
       })),
     );
   }, [entries]);
@@ -146,20 +193,28 @@ export default function PlanWeek({
       .filter((e) => e.day_of_week === dow)
       .sort((a, b) => a.sort_order - b.sort_order);
 
-  async function addEntry(dow: number, value: string) {
-    if (!value) return;
-    const [kind, refId] = value.split(":") as ["meal" | "recipe", string];
-    // Adding a meal expands into the recipes that make it up.
-    const recipeIds =
-      kind === "recipe" ? [refId] : recipesByMeal.get(refId) ?? [];
-    if (recipeIds.length === 0) return;
+  async function addEntry(dow: number, choice: AddChoice): Promise<boolean> {
+    // Adding a meal expands into the recipes, items and notes that make it up.
+    const parts: { kind: PlanEntryKind; refId: string; note: string | null }[] =
+      choice.kind === "note"
+        ? [{ kind: "note", refId: "", note: choice.text }]
+        : choice.kind === "meal"
+          ? (partsByMeal.get(choice.id) ?? []).map((p) => {
+              const kind = kindOf({ ...p, meal_id: null });
+              return {
+                kind,
+                refId: p.recipe_id ?? p.ingredient_id ?? "",
+                note: p.note,
+              };
+            })
+          : [{ kind: choice.kind, refId: choice.id, note: null }];
+    if (parts.length === 0) return false;
 
     const base = dayEntries(dow).length;
-    const rows = recipeIds.map((rid, i) => ({
+    const rows = parts.map((p, i) => ({
       family_id: familyId,
       day_of_week: dow,
-      meal_id: null,
-      recipe_id: rid,
+      ...target(p.kind, p.refId, p.note),
       sort_order: base + i,
     }));
 
@@ -167,18 +222,41 @@ export default function PlanWeek({
     const { data, error } = await supabase
       .from("meal_plan_entries")
       .insert(rows)
-      .select("id, recipe_id, sort_order");
-    if (error) return setError(error.message);
+      .select("id, meal_id, recipe_id, ingredient_id, note, sort_order");
+    if (error) {
+      setError(error.message);
+      return false;
+    }
 
-    const added: Entry[] = (data ?? []).map((d) => ({
-      id: d.id,
-      day_of_week: dow,
-      sort_order: d.sort_order,
-      kind: "recipe",
-      refId: d.recipe_id as string,
-      label: labelFor("recipe", d.recipe_id as string),
-    }));
+    const added: Entry[] = (data ?? []).map((d) => {
+      const kind = kindOf(d);
+      const refId = (d.recipe_id ?? d.ingredient_id ?? "") as string;
+      return {
+        id: d.id,
+        day_of_week: dow,
+        sort_order: d.sort_order,
+        kind,
+        refId,
+        note: d.note ?? null,
+        label: labelFor(kind, refId),
+      };
+    });
     setEntries((e) => [...e, ...added]);
+    return true;
+  }
+
+  async function updateNote(id: string, text: string): Promise<boolean> {
+    setError(null);
+    const { error } = await supabase
+      .from("meal_plan_entries")
+      .update({ note: text })
+      .eq("id", id);
+    if (error) {
+      setError(error.message);
+      return false;
+    }
+    setEntries((es) => es.map((e) => (e.id === id ? { ...e, note: text } : e)));
+    return true;
   }
 
   async function removeEntry(id: string) {
@@ -220,20 +298,23 @@ export default function PlanWeek({
       setError(r1.error?.message ?? r2.error?.message ?? null);
   }
 
-  // Snapshot a day's recipes as a reusable named meal (meals + meal_recipes).
+  // Snapshot a day's recipes, items and notes as a reusable named meal
+  // (meals + meal_recipes).
   async function saveDayAsMeal(dow: number, name: string): Promise<boolean> {
     const trimmed = name.trim();
     if (!trimmed) return false;
 
-    // Deduped recipe ids in display order (meal_recipes is unique per recipe).
-    const recipeIds = [
-      ...new Set(
-        dayEntries(dow)
-          .filter((e) => e.kind === "recipe")
-          .map((e) => e.refId),
-      ),
-    ];
-    if (recipeIds.length === 0) return false;
+    // In display order. A recipe appears once per meal (meal_recipes is
+    // unique per recipe); legacy whole-meal entries aren't copied.
+    const seenRecipes = new Set<string>();
+    const parts = dayEntries(dow).filter((e) => {
+      if (e.kind === "meal") return false;
+      if (e.kind !== "recipe") return true;
+      if (seenRecipes.has(e.refId)) return false;
+      seenRecipes.add(e.refId);
+      return true;
+    });
+    if (parts.length === 0) return false;
 
     setError(null);
     const { data: meal, error: mealErr } = await supabase
@@ -246,11 +327,16 @@ export default function PlanWeek({
       return false;
     }
 
-    const rows = recipeIds.map((rid, i) => ({
-      meal_id: meal.id as string,
-      recipe_id: rid,
-      sort_order: i,
-    }));
+    const rows = parts.map((e, i) => {
+      const { recipe_id, ingredient_id, note } = target(e.kind, e.refId, e.note);
+      return {
+        meal_id: meal.id as string,
+        recipe_id,
+        ingredient_id,
+        note,
+        sort_order: i,
+      };
+    });
     const { error: mrErr } = await supabase.from("meal_recipes").insert(rows);
     if (mrErr) {
       setError(mrErr.message);
@@ -262,14 +348,21 @@ export default function PlanWeek({
         (a, b) => a.name.localeCompare(b.name),
       ),
     );
-    setMealRecipeRows((r) => [
+    setMealPartRows((r) => [
       ...r,
-      ...rows.map(({ meal_id, recipe_id }) => ({ meal_id, recipe_id })),
+      ...rows.map(({ meal_id, recipe_id, ingredient_id, note }) => ({
+        meal_id,
+        recipe_id,
+        ingredient_id,
+        note,
+      })),
     ]);
     return true;
   }
 
-  const noOptions = mealOpts.length === 0 && recipes.length === 0;
+  // Notes can always be added, so the adder is always shown.
+  const noOptions =
+    mealOpts.length === 0 && recipes.length === 0 && items.length === 0;
 
   return (
     <div>
@@ -280,7 +373,8 @@ export default function PlanWeek({
       )}
       {noOptions && (
         <p className="mb-3 text-sm text-slate-400">
-          Add meals or recipes first (Family → Meals, or the Recipes tab).
+          Add recipes or catalog items first (the Recipes tab, or Family →
+          Item Catalog). Notes can be added any time.
         </p>
       )}
       {!online && (
@@ -303,74 +397,34 @@ export default function PlanWeek({
               {list.length > 0 && (
                 <ul className="mb-2 flex flex-col gap-2">
                   {list.map((e, i) => (
-                    <li
+                    <PlanRow
                       key={e.id}
-                      className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-3"
-                    >
-                      {e.kind === "recipe" && recipeThumbs[e.refId] ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={recipeThumbs[e.refId]}
-                          alt=""
-                          className="h-10 w-10 shrink-0 rounded object-cover"
-                        />
-                      ) : (
-                        <span className="text-lg">
-                          {e.kind === "meal" ? "🍽️" : "📖"}
-                        </span>
-                      )}
-                      <Link
-                        href={
-                          e.kind === "meal"
-                            ? `/family/meals/${e.refId}`
-                            : `/recipes/${e.refId}`
-                        }
-                        className="flex-1 truncate font-medium hover:underline"
-                      >
-                        {e.label}
-                      </Link>
-                      {online && (
-                        <>
-                          <button
-                            onClick={() => reorder(e.id, -1)}
-                            disabled={i === 0}
-                            className="px-1 text-slate-400 disabled:opacity-30"
-                            aria-label="Move up"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            onClick={() => reorder(e.id, 1)}
-                            disabled={i === list.length - 1}
-                            className="px-1 text-slate-400 disabled:opacity-30"
-                            aria-label="Move down"
-                          >
-                            ↓
-                          </button>
-                          <button
-                            onClick={() => removeEntry(e.id)}
-                            className="px-1 text-slate-400 hover:text-red-600"
-                            aria-label="Remove"
-                          >
-                            ✕
-                          </button>
-                        </>
-                      )}
-                    </li>
+                      entry={e}
+                      thumb={
+                        e.kind === "recipe" ? recipeThumbs[e.refId] : undefined
+                      }
+                      online={online}
+                      first={i === 0}
+                      last={i === list.length - 1}
+                      onMove={(dir) => reorder(e.id, dir)}
+                      onRemove={() => removeEntry(e.id)}
+                      onSaveNote={(text) => updateNote(e.id, text)}
+                    />
                   ))}
                 </ul>
               )}
 
-              {online && !noOptions && (
+              {online && (
                 <DayAdder
                   dayName={name}
                   meals={mealOpts}
                   recipes={recipes}
-                  onAdd={(value) => addEntry(dow, value)}
+                  items={items}
+                  onAdd={(choice) => addEntry(dow, choice)}
                 />
               )}
 
-              {online && list.some((e) => e.kind === "recipe") && (
+              {online && list.some((e) => e.kind !== "meal") && (
                 <SaveDayAsMeal onSave={(n) => saveDayAsMeal(dow, n)} />
               )}
             </section>
@@ -378,6 +432,126 @@ export default function PlanWeek({
         })}
       </div>
     </div>
+  );
+}
+
+// One entry on a day: a recipe, catalog item, note or legacy whole meal.
+// Notes render their markdown and can be tapped to edit.
+function PlanRow({
+  entry: e,
+  thumb,
+  online,
+  first,
+  last,
+  onMove,
+  onRemove,
+  onSaveNote,
+}: {
+  entry: Entry;
+  thumb?: string;
+  online: boolean;
+  first: boolean;
+  last: boolean;
+  onMove: (dir: -1 | 1) => void;
+  onRemove: () => void;
+  onSaveNote: (text: string) => Promise<boolean>;
+}) {
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <li className="rounded-lg border border-amber-200 bg-amber-50/50 p-2">
+        <NoteForm
+          initial={e.note ?? ""}
+          onSave={async (text) => {
+            const ok = await onSaveNote(text);
+            if (ok) setEditing(false);
+            return ok;
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      </li>
+    );
+  }
+
+  const href =
+    e.kind === "meal"
+      ? `/family/meals/${e.refId}`
+      : e.kind === "recipe"
+        ? `/recipes/${e.refId}`
+        : e.kind === "item"
+          ? `/family/catalog/${e.refId}`
+          : null;
+
+  return (
+    <li
+      className={`flex gap-2 rounded-lg border px-3 py-3 ${
+        e.kind === "note"
+          ? "items-start border-amber-200 bg-amber-50"
+          : "items-center border-slate-200 bg-white"
+      }`}
+    >
+      {thumb ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={thumb}
+          alt=""
+          className="h-10 w-10 shrink-0 rounded object-cover"
+        />
+      ) : (
+        <span className="text-lg">{ICON[e.kind]}</span>
+      )}
+      {e.kind === "note" ? (
+        online ? (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="min-w-0 flex-1 text-left text-sm"
+            aria-label="Edit note"
+          >
+            <SimpleMarkdown text={e.note ?? ""} />
+          </button>
+        ) : (
+          <div className="min-w-0 flex-1 text-sm">
+            <SimpleMarkdown text={e.note ?? ""} />
+          </div>
+        )
+      ) : (
+        <Link
+          href={href!}
+          className="flex-1 truncate font-medium hover:underline"
+        >
+          {e.label}
+        </Link>
+      )}
+      {online && (
+        <span className="flex shrink-0 items-center">
+          <button
+            onClick={() => onMove(-1)}
+            disabled={first}
+            className="px-1 text-slate-400 disabled:opacity-30"
+            aria-label="Move up"
+          >
+            ↑
+          </button>
+          <button
+            onClick={() => onMove(1)}
+            disabled={last}
+            className="px-1 text-slate-400 disabled:opacity-30"
+            aria-label="Move down"
+          >
+            ↓
+          </button>
+          <button
+            onClick={onRemove}
+            className="px-1 text-slate-400 hover:text-red-600"
+            aria-label="Remove"
+          >
+            ✕
+          </button>
+        </span>
+      )}
+    </li>
   );
 }
 
@@ -455,24 +629,41 @@ function SaveDayAsMeal({
   );
 }
 
-// Per-day add control with a filter over meals + recipes.
+// Per-day add control: a filter over meals, recipes and the Item Catalog,
+// plus a button to write a markdown note.
 function DayAdder({
   dayName,
   meals,
   recipes,
+  items,
   onAdd,
 }: {
   dayName: string;
   meals: Option[];
   recipes: RecipeOption[];
-  onAdd: (value: string) => void;
+  items: Option[];
+  onAdd: (choice: AddChoice) => Promise<boolean>;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [writing, setWriting] = useState(false);
   const ql = q.trim().toLowerCase();
   const mm = meals.filter((m) => m.name.toLowerCase().includes(ql));
   // Match recipe title OR any of its ingredient names.
   const rr = recipes.filter((r) => r.search.includes(ql));
+  // The catalog is long, so items only show once something is typed.
+  const ITEM_LIMIT = 8;
+  const ii = ql
+    ? items
+        .filter((i) => i.name.toLowerCase().includes(ql))
+        .sort((a, b) => {
+          // Names starting with the query first ("egg" → Eggs before Nutmeg).
+          const as = a.name.toLowerCase().startsWith(ql) ? 0 : 1;
+          const bs = b.name.toLowerCase().startsWith(ql) ? 0 : 1;
+          return as - bs || a.name.localeCompare(b.name);
+        })
+        .slice(0, ITEM_LIMIT)
+    : [];
 
   // Group matching recipes by category (Uncategorized last).
   const recipeGroups = new Map<string, RecipeOption[]>();
@@ -487,68 +678,102 @@ function DayAdder({
     return a.localeCompare(b);
   });
 
-  function pick(value: string) {
-    onAdd(value);
+  function pick(choice: AddChoice) {
+    void onAdd(choice);
     setQ("");
     setOpen(false);
   }
 
-  return (
-    <div className="relative">
-      <input
-        value={q}
-        autoComplete="off"
-        onChange={(e) => {
-          setQ(e.target.value);
-          setOpen(true);
+  if (writing) {
+    return (
+      <NoteForm
+        saveLabel="Add note"
+        onSave={async (text) => {
+          const ok = await onAdd({ kind: "note", text });
+          if (ok) setWriting(false);
+          return ok;
         }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        placeholder={`+ Add to ${dayName} — filter…`}
-        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+        onCancel={() => setWriting(false)}
       />
-      {open && (mm.length > 0 || rr.length > 0) && (
-        <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow">
-          {mm.length > 0 && (
-            <li className="px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Meals
-            </li>
-          )}
-          {mm.map((m) => (
-            <li key={`m-${m.id}`}>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(`meal:${m.id}`)}
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
-              >
-                🍽️ {m.name}
-              </button>
-            </li>
-          ))}
-          {recipeCats.map((cat) => (
-            <li key={`cat-${cat || "uncat"}`}>
-              <p className="px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                {cat || "Uncategorized"}
-              </p>
-              <ul>
-                {recipeGroups.get(cat)!.map((r) => (
-                  <li key={`r-${r.id}`}>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => pick(`recipe:${r.id}`)}
-                      className="block w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
-                    >
-                      📖 {r.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
+    );
+  }
+
+  const header =
+    "px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400";
+  const option = "block w-full px-3 py-2 text-left text-sm hover:bg-slate-50";
+
+  return (
+    <div className="flex gap-2">
+      <div className="relative flex-1">
+        <input
+          value={q}
+          autoComplete="off"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          placeholder={`+ Add to ${dayName} — recipe or item…`}
+          className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+        />
+        {open && (mm.length > 0 || rr.length > 0 || ii.length > 0) && (
+          <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow">
+            {mm.length > 0 && <li className={header}>Meals</li>}
+            {mm.map((m) => (
+              <li key={`m-${m.id}`}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick({ kind: "meal", id: m.id })}
+                  className={option}
+                >
+                  🍽️ {m.name}
+                </button>
+              </li>
+            ))}
+            {ii.length > 0 && <li className={header}>Item Catalog</li>}
+            {ii.map((i) => (
+              <li key={`i-${i.id}`}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick({ kind: "item", id: i.id })}
+                  className={option}
+                >
+                  🛒 {i.name}
+                </button>
+              </li>
+            ))}
+            {recipeCats.map((cat) => (
+              <li key={`cat-${cat || "uncat"}`}>
+                <p className={header}>{cat || "Uncategorized"}</p>
+                <ul>
+                  {recipeGroups.get(cat)!.map((r) => (
+                    <li key={`r-${r.id}`}>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => pick({ kind: "recipe", id: r.id })}
+                        className={option}
+                      >
+                        📖 {r.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => setWriting(true)}
+        className="shrink-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50"
+      >
+        + Note
+      </button>
     </div>
   );
 }

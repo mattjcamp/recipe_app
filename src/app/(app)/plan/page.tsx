@@ -4,7 +4,7 @@ import { getCurrentFamily } from "@/lib/family";
 import type { Meal, Recipe } from "@/lib/database.types";
 import { PHOTO_BUCKET, SIGNED_URL_TTL } from "@/lib/storage";
 import OnlineOnly from "../OnlineOnly";
-import PlanWeek from "./PlanWeek";
+import PlanWeek, { type MealPart } from "./PlanWeek";
 import { addPlanToGroceryList } from "./actions";
 
 export default async function PlanPage({
@@ -31,6 +31,7 @@ export default async function PlanPage({
     { data: recipes },
     { data: mealRecipes },
     { data: recIngs },
+    { data: catalog },
   ] = await Promise.all([
     supabase.from("meals").select("id, name").order("name"),
     supabase
@@ -38,11 +39,15 @@ export default async function PlanPage({
       .select("id, title, image_url, category")
       .order("category", { nullsFirst: false })
       .order("title"),
-    supabase.from("meal_recipes").select("meal_id, recipe_id"),
+    supabase
+      .from("meal_recipes")
+      .select("meal_id, recipe_id, ingredient_id, note")
+      .order("sort_order", { ascending: true }),
     supabase
       .from("recipe_ingredients")
       .select("recipe_id, free_text")
       .eq("is_heading", false),
+    supabase.from("ingredients").select("id, name").order("name"),
   ]);
 
   // recipe id -> its ingredient names (for searching the picker)
@@ -123,9 +128,8 @@ export default async function PlanPage({
             .join(" ")
             .toLowerCase(),
         }))}
-        mealRecipes={
-          (mealRecipes as { meal_id: string; recipe_id: string }[]) ?? []
-        }
+        items={(catalog as { id: string; name: string }[]) ?? []}
+        mealParts={(mealRecipes as MealPart[]) ?? []}
         recipeThumbs={recipeThumbs}
       />
 

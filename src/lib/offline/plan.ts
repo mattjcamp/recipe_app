@@ -6,7 +6,8 @@
 // connection: unlike the grocery list there's no outbox for it, and quietly
 // queueing plan edits would let two phones drift apart with no way to tell.
 //
-// What's cached is the view model (day, order, and which meal or recipe), not
+// What's cached is the view model (day, order, and which meal, recipe or
+// catalog item, or the note's text), not
 // the raw row — it's all the screen needs, and it avoids caching columns like
 // family_id and created_at that nothing offline reads.
 
@@ -16,9 +17,13 @@ export type CachedPlanEntry = {
   id: string;
   day_of_week: number;
   sort_order: number;
-  kind: "meal" | "recipe";
+  kind: PlanEntryKind;
+  // The meal, recipe or catalog item id; "" for a note.
   refId: string;
+  note?: string | null; // markdown, for kind "note"
 };
+
+export type PlanEntryKind = "meal" | "recipe" | "item" | "note";
 
 export async function getCachedPlanEntries(): Promise<CachedPlanEntry[]> {
   const rows = await idbGetAll<CachedPlanEntry>("plan_entries");

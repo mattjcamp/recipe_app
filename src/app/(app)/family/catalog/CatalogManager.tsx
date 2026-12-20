@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Ingredient } from "@/lib/database.types";
 import { itemKey } from "@/lib/itemKey";
+import { useItemThumbs } from "@/lib/useItemThumbs";
 
 export default function CatalogManager({
   initial,
@@ -32,6 +33,10 @@ export default function CatalogManager({
       : items;
     return [...list].sort((a, b) => a.name.localeCompare(b.name));
   }, [items, query]);
+
+  // Photo thumbnails, signed in one batch and cached for offline like the
+  // grocery list's.
+  const thumbs = useItemThumbs(items.map((i) => i.image_path));
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
@@ -101,10 +106,28 @@ export default function CatalogManager({
           <li key={i.id}>
             <Link
               href={`/family/catalog/${i.id}`}
-              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-3 hover:border-emerald-300"
+              className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:border-emerald-300"
             >
-              <span className="min-w-0">
-                <span className="block">{i.name}</span>
+              {i.image_path && thumbs[i.image_path] ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={thumbs[i.image_path]}
+                  alt=""
+                  loading="lazy"
+                  className="h-11 w-11 shrink-0 rounded-md object-cover"
+                />
+              ) : (
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-slate-100 text-lg opacity-70">
+                  {i.recipe_id ? "📖" : "🛒"}
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{i.name}</span>
+                {i.notes && (
+                  <span className="block truncate text-sm text-slate-500">
+                    {i.notes}
+                  </span>
+                )}
               </span>
               <span className="text-slate-300">›</span>
             </Link>

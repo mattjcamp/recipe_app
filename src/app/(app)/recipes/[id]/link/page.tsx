@@ -24,11 +24,7 @@ export default async function RecipeLinkPage({
 
   return (
     <div>
-      <h1 className="mb-1 mt-1 text-xl font-semibold">Link ingredients</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        Match each ingredient to the item in your catalog so the pantry and
-        grocery list treat it as the same thing.
-      </p>
+      <h1 className="mb-4 mt-1 text-xl font-semibold">Link ingredients</h1>
       <UnlinkedReview groups={groups} catalog={catalog} scope="recipe" />
     </div>
   );

@@ -16,12 +16,7 @@ export default async function MealsPage() {
 
   return (
     <div>
-      <h1 className="mb-1 mt-1 text-xl font-semibold">Meals</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        A meal groups recipes, items from the catalog and notes together
-        (e.g. a main, a side, tortilla chips and &quot;thaw the chicken
-        tonight&quot;). Add a meal to a day on the Plan tab.
-      </p>
+      <h1 className="mb-4 mt-1 text-xl font-semibold">Meals</h1>
       <MealList
         initial={(data as Meal[]) ?? []}
         familyId={family.familyId}

@@ -25,12 +25,7 @@ export default async function CatalogPage() {
 
   return (
     <div>
-      <h1 className="mb-1 mt-1 text-xl font-semibold">Item catalog</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        The one list of items shared by recipes, the pantry, and grocery lists.
-        Each thing exists once here; every recipe line, pantry item, and list
-        item points at it.
-      </p>
+      <h1 className="mb-4 mt-1 text-xl font-semibold">Item catalog</h1>
       {(unlinked ?? 0) > 0 && (
         <Link
           href="/family/catalog/review"

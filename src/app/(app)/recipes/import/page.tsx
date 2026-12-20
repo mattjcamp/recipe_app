@@ -11,11 +11,7 @@ export default async function ImportRecipePage() {
 
   return (
     <div>
-      <h1 className="mb-1 mt-1 text-xl font-semibold">Import a recipe</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        Paste a recipe link and we&apos;ll try to pull in the ingredients and
-        steps for you to review before saving.
-      </p>
+      <h1 className="mb-4 mt-1 text-xl font-semibold">Import a recipe</h1>
       <ImportRecipe
         catalog={
           (catalog as PickerItem[]) ?? []

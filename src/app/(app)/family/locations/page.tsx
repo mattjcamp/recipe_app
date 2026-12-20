@@ -16,11 +16,7 @@ export default async function LocationsPage() {
 
   return (
     <div>
-      <h1 className="mb-1 mt-1 text-xl font-semibold">Locations</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        Define store / aisle locations once, then attach them to items so your
-        grocery list can be sorted the way you shop.
-      </p>
+      <h1 className="mb-4 mt-1 text-xl font-semibold">Locations</h1>
       <LocationManager
         initial={(data as Location[]) ?? []}
         familyId={family.familyId}

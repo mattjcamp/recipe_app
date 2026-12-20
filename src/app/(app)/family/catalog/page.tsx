@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentFamily } from "@/lib/family";
-import type { Ingredient } from "@/lib/database.types";
+import type { Ingredient, Location } from "@/lib/database.types";
 import CatalogManager from "./CatalogManager";
 
 export default async function CatalogPage() {
@@ -10,7 +10,7 @@ export default async function CatalogPage() {
   if (!family) redirect("/onboarding");
 
   const supabase = await createClient();
-  const [{ data }, { count: unlinked }] = await Promise.all([
+  const [{ data }, { count: unlinked }, { data: locData }] = await Promise.all([
     supabase.from("ingredients").select("*").order("name", { ascending: true }),
     supabase
       .from("recipe_ingredients")
@@ -18,7 +18,10 @@ export default async function CatalogPage() {
       .is("ingredient_id", null)
       .eq("is_heading", false)
       .eq("made_here", false),
+    supabase.from("locations").select("*"),
   ]);
+  const locations: Record<string, Location> = {};
+  for (const l of (locData as Location[]) ?? []) locations[l.id] = l;
 
   return (
     <div>
@@ -40,6 +43,7 @@ export default async function CatalogPage() {
       <CatalogManager
         initial={(data as Ingredient[]) ?? []}
         familyId={family.familyId}
+        locations={locations}
       />
     </div>
   );

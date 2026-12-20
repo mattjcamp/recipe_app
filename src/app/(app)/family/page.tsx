@@ -43,7 +43,18 @@ export default async function FamilyPage({
 
   const profiles = (profileRows as Profile[]) ?? [];
   const nameByUser = new Map(profiles.map((p) => [p.user_id, p.display_name]));
-  const seenByUser = new Map(profiles.map((p) => [p.user_id, p.last_seen_at ?? null]));
+  const seenByUser = new Map<string, string | null>(
+    profiles.map((p) => [p.user_id, p.last_seen_at ?? null]),
+  );
+  // Prefer the server's view (also counts sign-in sessions, so people on an
+  // older cached app still show up). Falls back to profiles if the function
+  // isn't installed yet — see supabase/last_seen.sql.
+  const { data: seenRows } = await supabase.rpc("family_last_seen", {
+    p_family_id: family.familyId,
+  });
+  for (const r of (seenRows as { user_id: string; last_seen_at: string | null }[] | null) ?? []) {
+    if (r.last_seen_at) seenByUser.set(r.user_id, r.last_seen_at);
+  }
 
   // "Today", "Yesterday", or a date — in the family's time zone.
   const TZ = "America/New_York";
@@ -75,10 +86,7 @@ export default async function FamilyPage({
   return (
     <div>
       <div className="mb-6 flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">{family.name}</h1>
-          <p className="text-sm text-slate-500">Manage members and invites.</p>
-        </div>
+        <h1 className="text-xl font-semibold">{family.name}</h1>
         <form action={signOut}>
           <button className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">
             Sign out

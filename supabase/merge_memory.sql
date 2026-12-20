@@ -57,7 +57,10 @@ begin
    where l.id = gi.list_id
      and l.family_id = new.family_id
      and gi.ingredient_id is null
-     and item_key(gi.free_text) = any(v_keys);
+     and item_key(gi.free_text) = any(v_keys)
+     -- the list row whose move created this item (see link_list_item)
+     and gi.id::text is distinct from
+         nullif(current_setting('app.linking_list_item', true), '');
 
   return null;
 end;

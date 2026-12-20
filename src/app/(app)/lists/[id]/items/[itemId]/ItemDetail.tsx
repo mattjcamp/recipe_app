@@ -1,8 +1,11 @@
 "use client";
 
+import { LoadingState } from "@/components/Spinner";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
+import { useHere } from "@/lib/useHere";
+import { catalogItemHref } from "@/lib/catalogLink";
 import type { GroceryListItem, Ingredient, Location } from "@/lib/database.types";
 import { idbGet, idbPut } from "@/lib/offline/idb";
 import { formatLocation } from "@/lib/location";
@@ -45,6 +48,7 @@ export default function ItemDetail({
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoReady, setPhotoReady] = useState(false);
   const [familyId, setFamilyId] = useState<string>("");
+  const here = useHere();
   // The catalog item this entry points at: the source of its name, photo,
   // notes and location.
   const [catItem, setCatItem] = useState<Ingredient | null>(null);
@@ -228,7 +232,7 @@ export default function ItemDetail({
   }, [itemId, listId]);
 
   if (item === undefined) {
-    return <p className="text-sm text-slate-500">Loading…</p>;
+    return <LoadingState />;
   }
   if (item === null) {
     return (
@@ -253,7 +257,7 @@ export default function ItemDetail({
           image. Waiting on photoReady avoids a flash of the empty state. */}
       {linked && catItem && (
         <Link
-          href={`/family/catalog/${catItem.id}`}
+          href={catalogItemHref(catItem.id, here)}
           className="mb-5 block rounded-lg border border-slate-200 bg-white px-4 py-3 hover:border-emerald-300"
         >
           {photoUrl && (

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingState } from "@/components/Spinner";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -291,7 +292,7 @@ export default function RecipeBrowser({
       </div>
 
       {items === undefined ? (
-        <p className="text-sm text-slate-500">Loading…</p>
+        <LoadingState />
       ) : list.length === 0 ? (
         <p className="text-sm text-slate-500">
           {online

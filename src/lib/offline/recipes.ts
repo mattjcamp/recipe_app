@@ -19,6 +19,7 @@ import {
   idbReconcileStore,
 } from "./idb";
 import { raceDeadline, withDeadline } from "./deadline";
+import { trackSync } from "./activity";
 
 type CachedPhoto = { path: string; url: string };
 
@@ -144,7 +145,11 @@ export type CookbookSnapshot = {
 // warming that follows it) open indefinitely.
 const COOKBOOK_TIMEOUT_MS = 15_000;
 
-export async function fetchAndCacheCookbook(): Promise<CookbookSnapshot | null> {
+export function fetchAndCacheCookbook(): Promise<CookbookSnapshot | null> {
+  return trackSync(pullCookbook);
+}
+
+async function pullCookbook(): Promise<CookbookSnapshot | null> {
   const supabase = createClient();
 
   const [{ data: recipeRows, error }, { data: ingRows, error: ingError }] =

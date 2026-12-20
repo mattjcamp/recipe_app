@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useHere } from "@/lib/useHere";
+import { catalogItemHref } from "@/lib/catalogLink";
 import type { GroceryListItem } from "@/lib/database.types";
 import { updateItem, deleteItem, moveItems } from "@/lib/offline/store";
 import { useOnline } from "@/lib/useOnline";
@@ -29,6 +31,7 @@ export default function ItemDetailForm({
   item: Pick<GroceryListItem, "free_text" | "notes" | "location_id" | "image_path">;
 }) {
   const router = useRouter();
+  const here = useHere();
   const online = useOnline();
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +54,7 @@ export default function ItemDetailForm({
       return;
     }
     await updateItem(itemId, { ingredient_id: res.item.id, free_text: res.item.name });
-    router.push(`/family/catalog/${res.item.id}`);
+    router.push(catalogItemHref(res.item.id, here));
   }
 
   // Catalog items are only taken off this list (or moved); deleting the item

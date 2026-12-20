@@ -9,6 +9,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { PHOTO_BUCKET } from "@/lib/storage";
 import { idbGetAll, idbGet, idbPut, idbDelete } from "./idb";
+import { trackSync } from "./activity";
 
 export type PendingPhoto = {
   /** Final storage path — chosen at capture time, never changes. */
@@ -86,26 +87,30 @@ export async function syncPhotos(): Promise<void> {
   try {
     const rows = await idbGetAll<PendingPhoto>("photo_outbox");
     if (rows.length === 0) return;
-    const supabase = createClient();
-
-    for (const row of rows) {
-      if (row.attempts >= MAX_ATTEMPTS) continue; // parked, not blocking
-      const { error } = await supabase.storage
-        .from(PHOTO_BUCKET)
-        .upload(row.path, row.blob, {
-          upsert: true,
-          contentType: row.contentType,
-        });
-
-      if (error) {
-        await idbPut("photo_outbox", { ...row, attempts: row.attempts + 1 });
-        // Most likely still offline or too slow; leave the rest for next time
-        // rather than burning through the queue against a dead connection.
-        return;
-      }
-      await idbDelete("photo_outbox", row.path);
-    }
+    await trackSync(() => uploadAll(rows));
   } finally {
     uploadingSince = null;
+  }
+}
+
+async function uploadAll(rows: PendingPhoto[]): Promise<void> {
+  const supabase = createClient();
+
+  for (const row of rows) {
+    if (row.attempts >= MAX_ATTEMPTS) continue; // parked, not blocking
+    const { error } = await supabase.storage
+      .from(PHOTO_BUCKET)
+      .upload(row.path, row.blob, {
+        upsert: true,
+        contentType: row.contentType,
+      });
+
+    if (error) {
+      await idbPut("photo_outbox", { ...row, attempts: row.attempts + 1 });
+      // Most likely still offline or too slow; leave the rest for next time
+      // rather than burning through the queue against a dead connection.
+      return;
+    }
+    await idbDelete("photo_outbox", row.path);
   }
 }

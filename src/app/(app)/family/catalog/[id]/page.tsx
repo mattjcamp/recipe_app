@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Ingredient, Location } from "@/lib/database.types";
 import { getCurrentFamily } from "@/lib/family";
 import { PHOTO_BUCKET, SIGNED_URL_TTL } from "@/lib/storage";
+import { safeReturnPath } from "@/lib/catalogLink";
 import ItemFields from "@/components/ItemFields";
 import PhotoCapture from "@/components/PhotoCapture";
 import { updateIngredient, setIngredientImage } from "../actions";
@@ -16,10 +17,12 @@ export default async function CatalogItemPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; from?: string }>;
 }) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, from: fromParam } = await searchParams;
+  // Where saving returns to: the recipe, list or pantry item we came from.
+  const from = safeReturnPath(fromParam);
   const supabase = await createClient();
 
   const { data: ingredient } = await supabase
@@ -118,6 +121,7 @@ export default async function CatalogItemPage({
 
       <form action={updateIngredient} className="flex flex-col gap-4">
         <input type="hidden" name="id" value={ing.id} />
+        {from && <input type="hidden" name="from" value={from} />}
         <ItemFields
           defaults={{
             name: ing.name,

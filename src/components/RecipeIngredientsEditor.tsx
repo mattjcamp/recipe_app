@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import { useHere } from "@/lib/useHere";
+import { catalogItemHref } from "@/lib/catalogLink";
 import { findItem } from "@/lib/itemKey";
 import { linkMarkdownRows, markdownToRows, rowsToMarkdown } from "@/lib/ingredientMarkdown";
 import { ensureIngredient } from "@/app/(app)/family/catalog/linkActions";
@@ -33,6 +35,7 @@ export default function RecipeIngredientsEditor({
   recipeId?: string;
 }) {
   const [rows, setRows] = useState<RecipeIngredientRow[]>(initial);
+  const here = useHere();
   const [catalog, setCatalog] = useState<CatalogItem[]>(initialCatalog);
   const [linking, setLinking] = useState<number | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
@@ -236,7 +239,7 @@ export default function RecipeIngredientsEditor({
                   <span className="min-w-0 flex-1 text-sm">
                     {link ? (
                       <Link
-                        href={`/family/catalog/${link.id}`}
+                        href={catalogItemHref(link.id, here)}
                         className="flex items-center gap-1.5 hover:text-emerald-700"
                       >
                         <span className="truncate">{link.name}</span>

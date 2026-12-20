@@ -5,7 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useOnline } from "@/lib/useOnline";
 import { useItemThumbs } from "@/lib/useItemThumbs";
+import { useHere } from "@/lib/useHere";
+import { catalogItemHref } from "@/lib/catalogLink";
 import { withDeadline } from "@/lib/offline/deadline";
+import { trackSync } from "@/lib/offline/activity";
 import {
   getCachedPlanEntries,
   replacePlanEntries,
@@ -143,12 +146,14 @@ export default function PlanWeek({
 
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
 
-    const { data, error } = await withDeadline((signal) =>
-      supabase
-        .from("meal_plan_entries")
-        .select("*")
-        .order("sort_order", { ascending: true })
-        .abortSignal(signal),
+    const { data, error } = await trackSync(() =>
+      withDeadline((signal) =>
+        supabase
+          .from("meal_plan_entries")
+          .select("*")
+          .order("sort_order", { ascending: true })
+          .abortSignal(signal),
+      ),
     );
     if (error) {
       // A timeout on a weak signal isn't worth a red banner when the cached
@@ -472,6 +477,7 @@ function PlanRow({
   onSaveNote: (text: string) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
+  const here = useHere();
 
   if (editing) {
     return (
@@ -495,7 +501,7 @@ function PlanRow({
       : e.kind === "recipe"
         ? `/recipes/${e.refId}`
         : e.kind === "item"
-          ? `/family/catalog/${e.refId}`
+          ? catalogItemHref(e.refId, here)
           : null;
 
   return (

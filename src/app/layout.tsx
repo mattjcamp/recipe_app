@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ServiceWorkerRegister from "./ServiceWorkerRegister";
+import BootSplash from "./BootSplash";
 
 export const metadata: Metadata = {
   title: "Family Recipes",
@@ -39,6 +40,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-dvh">
+        <BootSplash />
         <ServiceWorkerRegister />
         {children}
       </body>

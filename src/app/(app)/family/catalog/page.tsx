@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentFamily } from "@/lib/family";
-import type { Ingredient } from "@/lib/database.types";
+import type { Ingredient, Location } from "@/lib/database.types";
 import CatalogManager from "./CatalogManager";
 
 export default async function CatalogPage() {
@@ -10,7 +10,7 @@ export default async function CatalogPage() {
   if (!family) redirect("/onboarding");
 
   const supabase = await createClient();
-  const [{ data }, { count: unlinked }] = await Promise.all([
+  const [{ data }, { count: unlinked }, { data: locData }] = await Promise.all([
     supabase.from("ingredients").select("*").order("name", { ascending: true }),
     supabase
       .from("recipe_ingredients")
@@ -18,16 +18,14 @@ export default async function CatalogPage() {
       .is("ingredient_id", null)
       .eq("is_heading", false)
       .eq("made_here", false),
+    supabase.from("locations").select("*"),
   ]);
+  const locations: Record<string, Location> = {};
+  for (const l of (locData as Location[]) ?? []) locations[l.id] = l;
 
   return (
     <div>
-      <h1 className="mb-1 mt-1 text-xl font-semibold">Item catalog</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        The one list of items shared by recipes, the pantry, and grocery lists.
-        Each thing exists once here; every recipe line, pantry item, and list
-        item points at it.
-      </p>
+      <h1 className="mb-4 mt-1 text-xl font-semibold">Item catalog</h1>
       {(unlinked ?? 0) > 0 && (
         <Link
           href="/family/catalog/review"
@@ -40,6 +38,7 @@ export default async function CatalogPage() {
       <CatalogManager
         initial={(data as Ingredient[]) ?? []}
         familyId={family.familyId}
+        locations={locations}
       />
     </div>
   );

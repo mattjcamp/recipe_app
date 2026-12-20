@@ -10,6 +10,7 @@ import type {
 } from "@/lib/database.types";
 import { deadline, OP_TIMEOUT_MS } from "./deadline";
 import { syncPhotos } from "./photos";
+import { trackSync } from "./activity";
 import { findItem, itemKey } from "@/lib/itemKey";
 import {
   idbGetAll,
@@ -21,10 +22,13 @@ import {
   idbReconcileList,
 } from "./idb";
 
+// `rejections` counts how many times the server has refused this op outright
+// (as opposed to the connection failing) — see drainOutbox.
+type OpMeta = { opId?: number; rejections?: number };
 export type OutboxOp =
-  | { opId?: number; kind: "insert"; row: Partial<GroceryListItem> }
-  | { opId?: number; kind: "update"; id: string; changes: Partial<GroceryListItem> }
-  | { opId?: number; kind: "delete"; id: string };
+  | (OpMeta & { kind: "insert"; row: Partial<GroceryListItem> })
+  | (OpMeta & { kind: "update"; id: string; changes: Partial<GroceryListItem> })
+  | (OpMeta & { kind: "delete"; id: string });
 
 // ---- change notifications -------------------------------------------------
 const listeners = new Set<() => void>();
@@ -298,10 +302,16 @@ const RETRY_MAX_MS = 5 * 60_000;
 // dead and a new run may start — see `sync`.
 const SYNC_WEDGE_MS = 60_000;
 
+// How many times the server may refuse one change before it's dropped. A few
+// tries cover a refusal that clears up by itself (a race with another phone,
+// a database fix going out); past that it would only sit at the head of the
+// queue forever, which is exactly how 35 changes once got stuck behind one.
+export const MAX_REJECTIONS = 3;
+
 export type DrainResult = {
-  /** Every queued op was applied. */
+  /** Every queued op was applied (or dropped after repeated rejections). */
   ok: boolean;
-  /** The failure looked like a connection problem, so retrying makes sense. */
+  /** Something is still queued and another attempt is worth making. */
   retryable: boolean;
 };
 
@@ -320,21 +330,34 @@ function isRetryable(err: unknown): boolean {
 }
 
 // Pure, testable drain: applies each queued op in FIFO order via `apply`,
-// deleting it on success. Stops on the first failure and reports whether that
-// failure is worth retrying.
+// deleting it on success.
+//
+// A connection failure stops the run: the rest would only fail the same way.
+// A server rejection does not. That op is stepped over so the changes queued
+// behind it still land, and it's tried again next run; after MAX_REJECTIONS
+// it's dropped. The local cache is then brought back in line with the server
+// on the next list refresh, so the screen stays honest about what was saved.
 export async function drainOutbox(
   apply: (op: OutboxOp) => Promise<void>,
 ): Promise<DrainResult> {
   const ops = await idbGetAll<OutboxOp>("outbox"); // ascending opId == FIFO
+  let rejected = false;
   for (const op of ops) {
     try {
       await apply(op);
     } catch (err) {
-      return { ok: false, retryable: isRetryable(err) };
+      if (isRetryable(err)) return { ok: false, retryable: true };
+      const rejections = (op.rejections ?? 0) + 1;
+      if (rejections < MAX_REJECTIONS) {
+        rejected = true;
+        await idbPut("outbox", { ...op, rejections });
+        continue;
+      }
+      console.warn("Dropping a change the server keeps refusing", op, err);
     }
     if (op.opId != null) await idbDelete("outbox", op.opId);
   }
-  return { ok: true, retryable: false };
+  return rejected ? { ok: false, retryable: true } : { ok: true, retryable: false };
 }
 
 async function applyToSupabase(op: OutboxOp): Promise<void> {
@@ -399,7 +422,12 @@ export async function sync(): Promise<void> {
   syncingSince = Date.now();
   try {
     const before = await pendingCount();
-    const result = await drainOutbox(applyToSupabase);
+    // Only an outbox with something in it is worth showing as "syncing";
+    // the empty case runs on every foreground and finishes at once.
+    const result =
+      before > 0
+        ? await trackSync(() => drainOutbox(applyToSupabase))
+        : await drainOutbox(applyToSupabase);
     if (result.ok) {
       retryDelay = RETRY_BASE_MS; // connection is healthy again
       cancelRetry();
@@ -418,9 +446,6 @@ export async function sync(): Promise<void> {
       .catch(() => {
         // best effort; the queue is retried on the next sync trigger
       });
-    // A non-retryable failure means the server rejected the head of the queue.
-    // Retrying can't fix that, so it's left parked rather than spun on; the
-    // next explicit sync (an edit, a reconnect, a reload) tries again.
   } finally {
     syncingSince = null;
   }

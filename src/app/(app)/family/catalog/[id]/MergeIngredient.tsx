@@ -22,7 +22,7 @@ export default function MergeIngredient({
         if (
           !target ||
           !confirm(
-            `Merge "${name}" into "${target.name}"? Every recipe, pantry and list entry for "${name}" will point at "${target.name}", and "${name}" is kept as another name for it.`,
+            `Merge "${name}" into "${target.name}"? Every recipe, pantry and list entry for "${name}" will point at "${target.name}", and anything typed as "${name}" later will link to "${target.name}" automatically.`,
           )
         )
           e.preventDefault();

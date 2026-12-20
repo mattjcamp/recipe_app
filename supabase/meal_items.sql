@@ -60,18 +60,31 @@ begin
   update recipe_ingredients set ingredient_id = t.id where ingredient_id = f.id;
   update grocery_list_items set ingredient_id = t.id where ingredient_id = f.id;
   update pantry_items       set ingredient_id = t.id where ingredient_id = f.id;
+  -- Meal and plan rows (columns added by meal_items.sql).
   update meal_recipes       set ingredient_id = t.id where ingredient_id = f.id;
   update meal_plan_entries  set ingredient_id = t.id where ingredient_id = f.id;
   delete from ingredients where id = f.id;
 
-  -- Fill any details the surviving item is missing. Items have exactly one
-  -- name, so the merged item's name is not kept.
+  -- Fill any details the surviving item is missing, and remember the merged
+  -- item's name (and any names merged into it before) in `aliases`, so the
+  -- next time someone types "Parsley" it links to "Fresh Parsley" by itself.
+  -- Saving aliases also links any unlinked row that already says it.
   update ingredients set
     default_unit = coalesce(t.default_unit, f.default_unit),
     quantity     = coalesce(t.quantity, f.quantity),
     location_id  = coalesce(t.location_id, f.location_id),
     notes        = coalesce(t.notes, f.notes),
-    image_path   = coalesce(t.image_path, f.image_path)
+    image_path   = coalesce(t.image_path, f.image_path),
+    aliases      = coalesce((
+      select array_agg(a order by a)
+      from (
+        select distinct on (item_key(x)) x as a
+        from unnest(coalesce(t.aliases, '{}') || f.name || coalesce(f.aliases, '{}')) x
+        where item_key(x) is not null
+          and item_key(x) is distinct from item_key(t.name)
+        order by item_key(x), x
+      ) s
+    ), '{}')
   where id = t.id;
 end;
 $$;

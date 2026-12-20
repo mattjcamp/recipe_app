@@ -10,6 +10,7 @@ import PhotoCapture from "@/components/PhotoCapture";
 import { updateIngredient, setIngredientImage } from "../actions";
 import DeleteIngredient from "./DeleteIngredient";
 import MergeIngredient from "./MergeIngredient";
+import { forgetMergedName } from "../linkActions";
 
 export default async function CatalogItemPage({
   params,
@@ -81,6 +82,7 @@ export default async function CatalogItemPage({
   );
   const inPantry = kinds.filter((k) => k === "pantry").length;
   const onLists = kinds.filter((k) => k === "grocery").length;
+  const mergedNames = ing.aliases ?? [];
 
   return (
     <div>
@@ -177,6 +179,37 @@ export default async function CatalogItemPage({
           </ul>
         )}
       </section>
+
+      {mergedNames.length > 0 && (
+        <section className="mt-6">
+          <h2 className="mb-1 text-sm font-medium text-slate-600">Merged in</h2>
+          <p className="mb-2 text-xs text-slate-500">
+            These were merged into this item. Anything typed with these names links here
+            automatically.
+          </p>
+          <ul className="flex flex-wrap gap-1.5">
+            {mergedNames.map((n) => (
+              <li key={n}>
+                <form
+                  action={forgetMergedName}
+                  className="flex items-center gap-1 rounded-full border border-slate-300 bg-white py-1 pl-3 pr-1 text-sm"
+                >
+                  <input type="hidden" name="id" value={ing.id} />
+                  <input type="hidden" name="name" value={n} />
+                  <span>{n}</span>
+                  <button
+                    className="rounded-full px-1.5 text-slate-400 hover:text-red-600"
+                    aria-label={`Stop linking ${n} here`}
+                    title="Stop linking this name to this item"
+                  >
+                    ✕
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <MergeIngredient
         id={ing.id}

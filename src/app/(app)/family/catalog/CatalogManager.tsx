@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Ingredient, Location } from "@/lib/database.types";
-import { itemKey } from "@/lib/itemKey";
+import { findItem, itemKey } from "@/lib/itemKey";
 import { useItemThumbs } from "@/lib/useItemThumbs";
 
 function aisleSortKey(loc: Location | null): number {
@@ -36,7 +36,8 @@ export default function CatalogManager({
     const list = q
       ? items.filter(
           (i) =>
-            i.name.toLowerCase().includes(q),
+            i.name.toLowerCase().includes(q) ||
+            (i.aliases ?? []).some((a) => a.toLowerCase().includes(q)),
         )
       : items;
     return [...list].sort((a, b) => a.name.localeCompare(b.name));
@@ -87,6 +88,15 @@ export default function CatalogManager({
           )}
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{i.name}</span>
+            {query.trim() &&
+              !i.name.toLowerCase().includes(query.trim().toLowerCase()) && (
+                <span className="block truncate text-xs text-slate-400">
+                  merged in:{" "}
+                  {(i.aliases ?? []).find((a) =>
+                    a.toLowerCase().includes(query.trim().toLowerCase()),
+                  )}
+                </span>
+              )}
             {i.notes && (
               <span className="block truncate text-sm text-slate-500">
                 {i.notes}
@@ -103,13 +113,13 @@ export default function CatalogManager({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const key = itemKey(trimmed);
-    const dupe = items.find(
-      (i) =>
-        itemKey(i.name) === key,
-    );
+    const dupe = findItem(trimmed, items);
     if (dupe) {
-      setError(`"${trimmed}" is already in the catalog as "${dupe.name}".`);
+      setError(
+        itemKey(dupe.name) === itemKey(trimmed)
+          ? `"${trimmed}" is already in the catalog as "${dupe.name}".`
+          : `"${trimmed}" was merged into "${dupe.name}". To make it its own item again, remove it under "Merged in" on "${dupe.name}".`,
+      );
       return;
     }
     setAdding(true);

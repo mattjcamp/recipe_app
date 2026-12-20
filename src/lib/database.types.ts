@@ -90,7 +90,7 @@ export interface Ingredient {
   notes: string | null;
   image_path: string | null;
   location_id: string | null;
-  aliases: string[] | null; // unused (items have one name)
+  aliases: string[] | null; // names merged into this item (auto-link only)
   recipe_id: string | null; // homemade: made from this recipe, never bought
 }
 

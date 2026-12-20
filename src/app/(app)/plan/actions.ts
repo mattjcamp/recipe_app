@@ -13,6 +13,18 @@ import {
 import { parseQuantity } from "@/lib/quantity";
 import type { GroceryList } from "@/lib/database.types";
 
+// A recipe line's amount as a number. Ranges ("2-3", "2 to 3") count as the
+// larger end, since that's what to have on hand.
+function recipeAmount(raw: string | null): number | null {
+  const text = (raw ?? "").trim();
+  const range = /^(.+?)\s*(?:-|–|to)\s*(.+)$/.exec(text);
+  if (range) {
+    const hi = parseQuantity(range[2]);
+    if (hi != null) return hi;
+  }
+  return parseQuantity(text);
+}
+
 // Gather every recipe and catalog item in the week's plan, collect what they
 // need, and add the ones not already in the pantry or on the grocery list.
 export async function addPlanToGroceryList() {
@@ -138,7 +150,7 @@ export async function addPlanToGroceryList() {
         ingredient_id: id,
         free_text: cat.name,
         unit: cat.default_unit,
-        quantity: null, // counts as 1
+        quantity: "1",
       });
     }
     pending = [...pending, ...extra];
@@ -200,9 +212,10 @@ export async function addPlanToGroceryList() {
         name: cat?.name ?? r.free_text ?? "",
         unit: r.unit ?? null,
         location_id: cat?.location_id ?? null,
-        // Reflect the recipe amount; fall back to 1 when it's missing or not
-        // a plain number (e.g. "to taste").
-        quantity: parseQuantity(r.quantity ?? "") ?? 1,
+        // The recipe amount, summed per unit across the week by the planner.
+        // A line with no usable amount ("to taste") goes on with none; a
+        // catalog item planned on its own counts as 1.
+        quantity: recipeAmount(r.quantity),
       };
     });
 
@@ -211,13 +224,14 @@ export async function addPlanToGroceryList() {
   const listIds = [target!.id, ...(pantryId ? [pantryId] : [])];
   const { data: existingRows } = await supabase
     .from("grocery_list_items")
-    .select("id, list_id, ingredient_id, free_text, quantity")
+    .select("id, list_id, ingredient_id, free_text, quantity, unit")
     .in("list_id", listIds);
   const existing: ExistingItem[] = (existingRows ?? []).map((r) => ({
     id: r.id,
     ingredient_id: r.ingredient_id,
     free_text: r.free_text,
     quantity: r.quantity,
+    unit: r.unit,
     source: r.list_id === pantryId ? "pantry" : "grocery",
   }));
 
@@ -234,7 +248,7 @@ export async function addPlanToGroceryList() {
     increments.map((inc) =>
       supabase
         .from("grocery_list_items")
-        .update({ quantity: inc.quantity })
+        .update({ quantity: inc.quantity, unit: inc.unit })
         .eq("id", inc.id),
     ),
   );

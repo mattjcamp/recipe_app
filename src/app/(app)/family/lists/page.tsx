@@ -18,11 +18,7 @@ export default async function ManageListsPage() {
 
   return (
     <div>
-      <h1 className="mb-1 mt-1 text-xl font-semibold">Grocery lists</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        Create lists and star one as the favorite — that&apos;s the list shown on
-        the Lists tab.
-      </p>
+      <h1 className="mb-4 mt-1 text-xl font-semibold">Grocery lists</h1>
       <ListManager
         initial={(data as GroceryList[]) ?? []}
         familyId={family.familyId}

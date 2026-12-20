@@ -86,10 +86,7 @@ export default async function FamilyPage({
   return (
     <div>
       <div className="mb-6 flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">{family.name}</h1>
-          <p className="text-sm text-slate-500">Manage members and invites.</p>
-        </div>
+        <h1 className="text-xl font-semibold">{family.name}</h1>
         <form action={signOut}>
           <button className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">
             Sign out

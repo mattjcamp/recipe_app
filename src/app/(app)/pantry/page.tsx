@@ -45,11 +45,7 @@ export default async function PantryPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl font-semibold">Pantry</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        What you have on hand. Check items you&apos;re running low on, then move
-        them to your grocery list.
-      </p>
+      <h1 className="mb-4 text-xl font-semibold">Pantry</h1>
 
       <AddItem listId={pantry.id} catalog={(catalog as Ingredient[]) ?? []} />
 

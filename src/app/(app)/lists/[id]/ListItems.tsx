@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { GroceryListItem, Ingredient, Location } from "@/lib/database.types";
 import { catalogMap, lookOf } from "@/lib/itemDisplay";
+import { formatAmount } from "@/lib/amount";
+import { cacheListKind } from "@/lib/offline/listKind";
 import { idbBulkPut, idbPut, idbDelete } from "@/lib/offline/idb";
 import {
   getIngredients,
@@ -52,6 +54,12 @@ export default function ListItems({
 }) {
   const [items, setItems] = useState<GroceryListItem[]>(initialItems);
   const [store, setStore] = useState(""); // store filter ("" = all)
+
+  // Cart mode is the grocery list. The item screen reads this to decide
+  // whether to offer the shopping amount, including offline.
+  useEffect(() => {
+    cacheListKind(listId, cart ? "grocery" : "pantry");
+  }, [listId, cart]);
 
   // Name, notes and location come from the Item Catalog for linked items.
   const [catalogRows, setCatalogRows] = useState<Ingredient[]>(initialCatalog);
@@ -248,6 +256,9 @@ export default function ListItems({
   function row(item: GroceryListItem, inCartRow: boolean) {
     const look = lookOf(item, cat);
     const struck = item.is_checked && !cart;
+    // How much to buy lives on the list entry, not the catalog: only the
+    // grocery list shows it.
+    const amount = cart ? formatAmount(item.quantity, item.unit) : "";
     return (
       <li
         key={item.id}
@@ -290,6 +301,15 @@ export default function ListItems({
               )}
             </span>
           </span>
+          {amount && (
+            <span
+              className={`max-w-[45%] shrink-0 text-right text-sm font-semibold tabular-nums ${
+                inCartRow ? "text-slate-400" : "text-slate-700"
+              }`}
+            >
+              {amount}
+            </span>
+          )}
           {!inCartRow && <span className="text-slate-300">›</span>}
         </Link>
         {inCartRow && (

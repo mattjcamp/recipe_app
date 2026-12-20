@@ -276,8 +276,14 @@ export async function moveItems(
       await deleteItem(id);
       continue;
     }
-    await updateItem(id, changes);
-    if (cur) target.push({ ...cur, ...changes });
+    // Back onto the grocery list from the pantry: last trip's amount isn't
+    // this trip's, so start it with none.
+    const fresh: Partial<GroceryListItem> =
+      origin === "pantry"
+        ? { quantity: null, ...(/\d/.test(cur?.unit ?? "") ? { unit: null } : {}) }
+        : {};
+    await updateItem(id, { ...changes, ...fresh });
+    if (cur) target.push({ ...cur, ...changes, ...fresh });
   }
 }
 

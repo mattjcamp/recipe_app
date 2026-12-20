@@ -26,6 +26,8 @@ import {
   updateItem,
 } from "@/lib/offline/store";
 import PhotoCapture from "@/components/PhotoCapture";
+import { cacheListKind, cachedListKind, type ListKind } from "@/lib/offline/listKind";
+import AmountEditor from "./AmountEditor";
 import ItemDetailForm, { type MoveTarget } from "./ItemDetailForm";
 
 // Offline-first item detail: renders from the local cache so it opens instantly
@@ -55,6 +57,8 @@ export default function ItemDetail({
   // Where "Move" sends this item: grocery list → pantry, pantry → the family's
   // grocery list. Needs a connection to look up; the button hides without one.
   const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
+  // Grocery list or pantry: only grocery items get a shopping amount.
+  const [listKind, setListKind] = useState<ListKind | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -72,6 +76,7 @@ export default function ItemDetail({
       // Needed only to build a storage path for a new photo, and remembered by
       // the app layout, so the camera works without waiting on the query below.
       if (active) setFamilyId(cachedFamilyId());
+      if (active) setListKind(cachedListKind(listId));
 
       let local = await getItem(itemId);
       if (active && local) setItem(local);
@@ -180,6 +185,10 @@ export default function ItemDetail({
           .maybeSingle(),
       );
       const thisList = listRow as { family_id: string; kind: string } | null;
+      if (thisList?.kind === "grocery" || thisList?.kind === "pantry") {
+        cacheListKind(listId, thisList.kind);
+        if (active) setListKind(thisList.kind);
+      }
       const freshFamilyId = thisList?.family_id ?? "";
       if (freshFamilyId) {
         cacheFamilyId(freshFamilyId);
@@ -301,6 +310,17 @@ export default function ItemDetail({
             }}
           />
         </div>
+      )}
+
+      {listKind === "grocery" && (
+        <AmountEditor
+          // Remount when a sync brings a different amount from another phone.
+          key={`${item.quantity ?? ""}|${item.unit ?? ""}`}
+          itemId={item.id}
+          listId={listId}
+          quantity={item.quantity}
+          unit={item.unit}
+        />
       )}
 
       <section className="mb-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">

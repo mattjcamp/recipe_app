@@ -1,8 +1,21 @@
 // Parse / scale / pretty-format recipe quantities. Units aren't converted —
 // scaling just multiplies the numeric amount, so it works for grams, tbsp, etc.
 
+const VULGAR: Record<string, string> = {
+  "½": "1/2",
+  "⅓": "1/3",
+  "⅔": "2/3",
+  "¼": "1/4",
+  "¾": "3/4",
+  "⅛": "1/8",
+};
+
 export function parseQuantity(raw: string): number | null {
-  const s = raw.trim();
+  // "1½" / "½": spell vulgar fractions out so the patterns below see "1 1/2".
+  const s = raw
+    .replace(/[½⅓⅔¼¾⅛]/g, (f) => ` ${VULGAR[f]}`)
+    .trim()
+    .replace(/\s+/g, " ");
   if (!s) return null;
   let m: RegExpExecArray | null;
   // mixed number: "1 1/2"

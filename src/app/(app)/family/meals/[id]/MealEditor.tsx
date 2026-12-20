@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useItemThumbs } from "@/lib/useItemThumbs";
+import { useHere } from "@/lib/useHere";
+import { catalogItemHref } from "@/lib/catalogLink";
 import NoteForm from "@/components/NoteForm";
 import SimpleMarkdown from "@/components/SimpleMarkdown";
 
@@ -39,6 +41,7 @@ export default function MealEditor({
 }) {
   const supabase = createClient();
   const router = useRouter();
+  const here = useHere();
   const [name, setName] = useState(initialName);
   const [rows, setRows] = useState<MealPartRow[]>(initialRecipes);
   const [query, setQuery] = useState("");
@@ -282,7 +285,7 @@ export default function MealEditor({
                       href={
                         row.kind === "recipe"
                           ? `/recipes/${row.refId}`
-                          : `/family/catalog/${row.refId}`
+                          : catalogItemHref(row.refId, here)
                       }
                       className="min-w-0 flex-1 truncate hover:underline"
                     >

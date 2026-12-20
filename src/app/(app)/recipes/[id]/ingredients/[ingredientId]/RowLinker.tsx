@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useHere } from "@/lib/useHere";
+import { catalogItemHref } from "@/lib/catalogLink";
 import ItemPicker, { type PickChoice, type PickerItem } from "@/components/ItemPicker";
 import { linkWording } from "@/app/(app)/family/catalog/linkActions";
 
@@ -19,6 +21,7 @@ export default function RowLinker({
   catalog: PickerItem[];
 }) {
   const router = useRouter();
+  const here = useHere();
   const [open, setOpen] = useState(!current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +44,7 @@ export default function RowLinker({
   if (item) {
     return (
       <Link
-        href={`/family/catalog/${item.id}`}
+        href={catalogItemHref(item.id, here)}
         className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-3 hover:border-emerald-300"
       >
         <span className="min-w-0 truncate text-lg font-semibold">{item.name}</span>

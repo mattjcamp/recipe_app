@@ -3,13 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { catalogItemHref, safeReturnPath } from "@/lib/catalogLink";
 
 export async function updateIngredient(formData: FormData) {
   const id = String(formData.get("id"));
   if (!id) return;
 
+  const from = safeReturnPath(formData.get("from"));
+  const here = catalogItemHref(id, from);
+  const sep = here.includes("?") ? "&" : "?";
+
   const name = String(formData.get("name") || "").trim();
-  if (!name) redirect(`/family/catalog/${id}?error=Name is required`);
+  if (!name) redirect(`${here}${sep}error=Name is required`);
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -25,11 +30,13 @@ export async function updateIngredient(formData: FormData) {
   if (error) {
     const msg =
       error.code === "23505" ? "That name is already in the catalog." : error.message;
-    redirect(`/family/catalog/${id}?error=${encodeURIComponent(msg)}`);
+    redirect(`${here}${sep}error=${encodeURIComponent(msg)}`);
   }
 
-  revalidatePath("/family/catalog");
-  redirect("/family/catalog");
+  revalidatePath("/family/catalog", "layout");
+  if (from) revalidatePath(from.split("?")[0]);
+  // Back to the recipe, list or pantry item we came from; else the catalog.
+  redirect(from ?? "/family/catalog");
 }
 
 export async function setIngredientImage(id: string, path: string | null) {

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useOnline } from "@/lib/useOnline";
 import { useItemThumbs } from "@/lib/useItemThumbs";
+import { useHere } from "@/lib/useHere";
+import { catalogItemHref } from "@/lib/catalogLink";
 import { withDeadline } from "@/lib/offline/deadline";
 import { trackSync } from "@/lib/offline/activity";
 import {
@@ -475,6 +477,7 @@ function PlanRow({
   onSaveNote: (text: string) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
+  const here = useHere();
 
   if (editing) {
     return (
@@ -498,7 +501,7 @@ function PlanRow({
       : e.kind === "recipe"
         ? `/recipes/${e.refId}`
         : e.kind === "item"
-          ? `/family/catalog/${e.refId}`
+          ? catalogItemHref(e.refId, here)
           : null;
 
   return (

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentFamily } from "@/lib/family";
-import { itemKey } from "@/lib/itemKey";
+import { findItem, itemKey } from "@/lib/itemKey";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -20,8 +20,8 @@ export type LinkResult =
 
 const ITEM_COLS = "id, name, default_unit, aliases";
 
-// Find the family's item for a name (same normalization as the database), or
-// create it. Creating an item makes the database link every unlinked recipe,
+// Find the family's item for a name (same normalization as the database, and
+// names remembered from merges count), or create it. Creating an item makes the database link every unlinked recipe,
 // pantry and list row with that wording.
 async function findOrCreate(
   supabase: Supabase,
@@ -37,7 +37,7 @@ async function findOrCreate(
     .select(ITEM_COLS)
     .eq("family_id", familyId);
   if (error) return { ok: false, message: error.message };
-  const existing = (all as LinkedItem[]).find((i) => itemKey(i.name) === key);
+  const existing = findItem(name, all as LinkedItem[]);
   if (existing) return { ok: true, item: existing };
 
   const { data, error: insErr } = await supabase
@@ -160,7 +160,8 @@ export async function linkWording(input: {
 }
 
 // Fold a duplicate item into another: every recipe, list and pantry row moves
-// over, and the duplicate's name is kept as an alias.
+// over, and the duplicate's name is remembered (in aliases) so later rows with
+// that wording link to the surviving item by themselves.
 export async function mergeIngredientForm(formData: FormData) {
   const from = String(formData.get("id") || "");
   const into = String(formData.get("into") || "");
@@ -178,4 +179,24 @@ export async function mergeIngredientForm(formData: FormData) {
   revalidatePath("/pantry");
   revalidatePath("/lists", "layout");
   redirect(`/family/catalog/${into}`);
+}
+
+// Stop linking a name remembered from an earlier merge to this item.
+export async function forgetMergedName(formData: FormData) {
+  const id = String(formData.get("id") || "");
+  const name = String(formData.get("name") || "");
+  if (!id || !name) return;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("ingredients")
+    .select("aliases")
+    .eq("id", id)
+    .maybeSingle();
+  const key = itemKey(name);
+  const kept = ((data?.aliases as string[] | null) ?? []).filter((a) => itemKey(a) !== key);
+  const { error } = await supabase.from("ingredients").update({ aliases: kept }).eq("id", id);
+  if (error) {
+    redirect(`/family/catalog/${id}?error=${encodeURIComponent(error.message)}`);
+  }
+  revalidatePath("/family/catalog", "layout");
 }

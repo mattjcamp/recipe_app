@@ -105,10 +105,18 @@ begin
   -- Everything in the pantry is a real item: create one if nothing matches.
   if v_id is null and v_kind = 'pantry' then
     v_name := btrim(regexp_replace(new.free_text, '\s+', ' ', 'g'));
+    -- The new item's own trigger (link_rows_to_ingredient) links every
+    -- unlinked row with this name, and on an UPDATE that would include the
+    -- row being written right now. Postgres refuses that ("tuple to be
+    -- updated was already modified", 27000), which rejected every move of an
+    -- unmatched item into the pantry and parked the phone's sync queue behind
+    -- it. Name this row so that trigger leaves it alone; it's linked below.
+    perform set_config('app.linking_list_item', new.id::text, true);
     insert into ingredients (family_id, name, default_unit, location_id)
     values (v_family, v_name, new.unit, new.location_id)
     on conflict do nothing
     returning id into v_id;
+    perform set_config('app.linking_list_item', '', true);
     if v_id is null then v_id := find_ingredient(v_family, v_name); end if;
   end if;
 
@@ -215,7 +223,10 @@ begin
    where l.id = gi.list_id
      and l.family_id = new.family_id
      and gi.ingredient_id is null
-     and item_key(gi.free_text) = any(v_keys);
+     and item_key(gi.free_text) = any(v_keys)
+     -- the list row whose move created this item (see link_list_item)
+     and gi.id::text is distinct from
+         nullif(current_setting('app.linking_list_item', true), '');
 
   return null;
 end;

@@ -17,6 +17,8 @@ Supabase.
      category list with pins
    - `meal_items.sql` — catalog items and markdown notes in meals and on the
      meal plan (safe to re-run)
+   - `item_prices.sql` — price log on catalog items (store, price, size,
+     date); also updates merge and backup restore (safe to re-run)
 3. Enable Realtime for `grocery_list_items` (Database → Replication, or it's on
    by default for the `supabase_realtime` publication — add the table if not).
 4. (Optional) In Auth settings, keep "Confirm email" on for production.

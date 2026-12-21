@@ -19,6 +19,7 @@ export const BACKUP_TABLES = [
   "meals",
   "meal_recipes",
   "meal_plan_entries",
+  "item_prices",
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];
@@ -66,6 +67,7 @@ export const FOREIGN_KEYS: Record<string, { field: string; ref: BackupTable }[]>
     { field: "recipe_id", ref: "recipes" },
     { field: "ingredient_id", ref: "ingredients" },
   ],
+  item_prices: [{ field: "ingredient_id", ref: "ingredients" }],
 };
 
 // Give every row in a backup a fresh UUID and rewrite all foreign keys to

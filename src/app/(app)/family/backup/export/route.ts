@@ -19,6 +19,12 @@ export async function GET() {
 
   for (const table of BACKUP_TABLES) {
     const { data, error } = await supabase.from(table).select("*");
+    // A table whose SQL file hasn't been applied yet (e.g. item_prices) is
+    // just empty, so backups keep working in the meantime.
+    if (error && (error.code === "PGRST205" || error.code === "42P01")) {
+      tables[table] = [];
+      continue;
+    }
     if (error) {
       return NextResponse.json(
         { error: `Failed to export ${table}: ${error.message}` },

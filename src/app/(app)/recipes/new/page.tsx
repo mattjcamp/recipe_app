@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import type { PickerItem } from "@/components/ItemPicker";
 import { aiRecipesConfigured } from "@/lib/recipeGenerate";
+import { fetchCategoryList } from "@/lib/recipeCategories";
 import NewRecipe from "./NewRecipe";
 
 // "Create with AI" waits on Claude, which can take longer than the default
@@ -14,10 +15,13 @@ export default async function NewRecipePage({
 }) {
   const { error } = await searchParams;
   const supabase = await createClient();
-  const { data: catalog } = await supabase
-    .from("ingredients")
-    .select("id, name, default_unit, aliases")
-    .order("name", { ascending: true });
+  const [{ data: catalog }, categoryList] = await Promise.all([
+    supabase
+      .from("ingredients")
+      .select("id, name, default_unit, aliases")
+      .order("name", { ascending: true }),
+    fetchCategoryList(supabase),
+  ]);
 
   return (
     <div>
@@ -30,6 +34,7 @@ export default async function NewRecipePage({
       )}
 
       <NewRecipe
+        categoryList={categoryList}
         catalog={(catalog as PickerItem[]) ?? []}
         aiEnabled={aiRecipesConfigured()}
       />

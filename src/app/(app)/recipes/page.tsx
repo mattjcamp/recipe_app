@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Recipe, RecipeIngredient } from "@/lib/database.types";
 import { PHOTO_BUCKET, SIGNED_URL_TTL } from "@/lib/storage";
+import { fetchCategoryList } from "@/lib/recipeCategories";
 import RecipeBrowser from "./RecipeBrowser";
 
 // Server-rendered seed data only. RecipeBrowser reads its own local cache first
@@ -9,12 +10,13 @@ import RecipeBrowser from "./RecipeBrowser";
 export default async function RecipesPage() {
   const supabase = await createClient();
 
-  const [{ data: recipes }, { data: ingRows }] = await Promise.all([
+  const [{ data: recipes }, { data: ingRows }, categoryList] = await Promise.all([
     supabase.from("recipes").select("*").order("created_at", { ascending: false }),
     supabase
       .from("recipe_ingredients")
       .select("*")
       .order("sort_order", { ascending: true }),
+    fetchCategoryList(supabase),
   ]);
 
   const list = (recipes as Recipe[]) ?? [];
@@ -36,6 +38,7 @@ export default async function RecipesPage() {
       initialRecipes={list}
       initialIngredients={(ingRows as RecipeIngredient[]) ?? []}
       initialThumbs={thumbs}
+      initialCategories={categoryList}
     />
   );
 }

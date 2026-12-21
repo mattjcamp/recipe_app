@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { categoriesOf, fetchCategoryList } from "@/lib/recipeCategories";
 import { createClient } from "@/lib/supabase/server";
 import type { Meal, Recipe } from "@/lib/database.types";
 import MealEditor, { type MealPartRow } from "./MealEditor";
@@ -36,6 +37,7 @@ export default async function MealDetailPage({
     { data: recipes },
     { data: ingRows },
     { data: catalog },
+    categoryList,
   ] = await Promise.all([
       supabase
         .from("meal_recipes")
@@ -46,13 +48,13 @@ export default async function MealDetailPage({
         .order("sort_order", { ascending: true }),
       supabase
         .from("recipes")
-        .select("id, title, category")
-        .order("category", { nullsFirst: false })
+        .select("id, title, category, categories")
         .order("title"),
       supabase
         .from("recipe_ingredients")
         .select("recipe_id, free_text, is_heading"),
       supabase.from("ingredients").select("id, name, image_path").order("name"),
+      fetchCategoryList(supabase),
     ]);
 
   const rows: MealPartRow[] = ((mealRecipes as MealPartJoin[]) ?? []).map(
@@ -86,11 +88,11 @@ export default async function MealDetailPage({
   }
 
   const allRecipes = (
-    (recipes as Pick<Recipe, "id" | "title" | "category">[]) ?? []
+    (recipes as Pick<Recipe, "id" | "title" | "category" | "categories">[]) ?? []
   ).map((r) => ({
     id: r.id,
     title: r.title,
-    category: r.category?.trim() || "",
+    categories: categoriesOf(r),
     ingredients: (ingredientsByRecipe.get(r.id) ?? []).join(" ").toLowerCase(),
   }));
 
@@ -103,6 +105,7 @@ export default async function MealDetailPage({
         initialName={m.name}
         initialRecipes={rows}
         allRecipes={allRecipes}
+        categoryList={categoryList}
         catalog={
           (catalog as { id: string; name: string; image_path: string | null }[]) ??
           []

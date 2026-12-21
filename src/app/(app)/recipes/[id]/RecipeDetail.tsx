@@ -1,5 +1,6 @@
 "use client";
 
+import { categoriesOf } from "@/lib/recipeCategories";
 import { LoadingState } from "@/components/Spinner";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -263,8 +264,13 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
         )}
       </div>
       <h1 className="mb-1 mt-1 text-2xl font-semibold">{r.title}</h1>
-      {r.category && <p className="mb-4 text-sm text-slate-500">{r.category}</p>}
-      {!r.category && <div className="mb-4" />}
+      {categoriesOf(r).length > 0 ? (
+        <p className="mb-4 text-sm text-slate-500">
+          {categoriesOf(r).join(" · ")}
+        </p>
+      ) : (
+        <div className="mb-4" />
+      )}
 
 
       {(r.image_url || photoUrl || online) && (

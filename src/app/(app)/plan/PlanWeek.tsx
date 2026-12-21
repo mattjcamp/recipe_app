@@ -16,6 +16,11 @@ import {
   type PlanEntryKind,
 } from "@/lib/offline/plan";
 import NoteForm from "@/components/NoteForm";
+import {
+  isPinnedCategory,
+  sortCategoryNames,
+  type CategoryInfo,
+} from "@/lib/recipeCategories";
 import SimpleMarkdown from "@/components/SimpleMarkdown";
 
 // The cached shape plus the display label, which is resolved from the meal,
@@ -62,7 +67,7 @@ const ICON: Partial<Record<PlanEntryKind, string>> = {
   recipe: "📖",
 };
 // `search` includes the title + ingredient names (lowercased) for filtering.
-type RecipeOption = Option & { category: string | null; search: string };
+type RecipeOption = Option & { categories: string[]; search: string };
 
 const DAYS = [
   "Sunday",
@@ -85,8 +90,10 @@ export default function PlanWeek({
   items,
   mealParts,
   recipeThumbs = {},
+  categoryList = [],
 }: {
   familyId: string;
+  categoryList?: CategoryInfo[]; // for pinned-first category order
   meals: Option[];
   recipes: RecipeOption[];
   items: (Option & { image_path?: string | null })[]; // the Item Catalog
@@ -439,6 +446,7 @@ export default function PlanWeek({
                   dayName={name}
                   meals={mealOpts}
                   recipes={recipes}
+                  categoryList={categoryList}
                   items={items}
                   onAdd={(choice) => addEntry(dow, choice)}
                 />
@@ -656,12 +664,14 @@ function DayAdder({
   dayName,
   meals,
   recipes,
+  categoryList,
   items,
   onAdd,
 }: {
   dayName: string;
   meals: Option[];
   recipes: RecipeOption[];
+  categoryList: CategoryInfo[];
   items: Option[];
   onAdd: (choice: AddChoice) => Promise<boolean>;
 }) {
@@ -686,18 +696,22 @@ function DayAdder({
         .slice(0, ITEM_LIMIT)
     : [];
 
-  // Group matching recipes by category (Uncategorized last).
+  // Group matching recipes by category: a recipe shows under each of its
+  // categories, pinned categories first, Uncategorized last.
   const recipeGroups = new Map<string, RecipeOption[]>();
   for (const r of rr) {
-    const key = r.category?.trim() || "";
-    if (!recipeGroups.has(key)) recipeGroups.set(key, []);
-    recipeGroups.get(key)!.push(r);
+    for (const key of r.categories.length ? r.categories : [""]) {
+      if (!recipeGroups.has(key)) recipeGroups.set(key, []);
+      recipeGroups.get(key)!.push(r);
+    }
   }
-  const recipeCats = [...recipeGroups.keys()].sort((a, b) => {
-    if (a === "") return 1;
-    if (b === "") return -1;
-    return a.localeCompare(b);
-  });
+  const recipeCats = [
+    ...sortCategoryNames(
+      [...recipeGroups.keys()].filter((k) => k !== ""),
+      categoryList,
+    ),
+    ...(recipeGroups.has("") ? [""] : []),
+  ];
 
   function pick(choice: AddChoice) {
     void onAdd(choice);
@@ -768,10 +782,13 @@ function DayAdder({
             ))}
             {recipeCats.map((cat) => (
               <li key={`cat-${cat || "uncat"}`}>
-                <p className={header}>{cat || "Uncategorized"}</p>
+                <p className={header}>
+                  {cat && isPinnedCategory(cat, categoryList) ? "📌 " : ""}
+                  {cat || "Uncategorized"}
+                </p>
                 <ul>
                   {recipeGroups.get(cat)!.map((r) => (
-                    <li key={`r-${r.id}`}>
+                    <li key={`r-${cat}-${r.id}`}>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}

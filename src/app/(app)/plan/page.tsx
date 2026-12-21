@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { categoriesOf, fetchCategoryList } from "@/lib/recipeCategories";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentFamily } from "@/lib/family";
 import type { Meal, Recipe } from "@/lib/database.types";
@@ -32,12 +33,12 @@ export default async function PlanPage({
     { data: mealRecipes },
     { data: recIngs },
     { data: catalog },
+    categoryList,
   ] = await Promise.all([
     supabase.from("meals").select("id, name").order("name"),
     supabase
       .from("recipes")
-      .select("id, title, image_url, category")
-      .order("category", { nullsFirst: false })
+      .select("id, title, image_url, category, categories")
       .order("title"),
     supabase
       .from("meal_recipes")
@@ -48,6 +49,7 @@ export default async function PlanPage({
       .select("recipe_id, free_text")
       .eq("is_heading", false),
     supabase.from("ingredients").select("id, name, image_path").order("name"),
+    fetchCategoryList(supabase),
   ]);
 
   // recipe id -> its ingredient names (for searching the picker)
@@ -62,7 +64,7 @@ export default async function PlanPage({
 
   // Sign recipe image paths for thumbnails (keyed by recipe id).
   const recipeRows =
-    (recipes as Pick<Recipe, "id" | "title" | "image_url" | "category">[]) ??
+    (recipes as Pick<Recipe, "id" | "title" | "image_url" | "category" | "categories">[]) ??
     [];
   const paths = recipeRows.map((r) => r.image_url).filter(Boolean) as string[];
   const recipeThumbs: Record<string, string> = {};
@@ -118,12 +120,13 @@ export default async function PlanPage({
 
 
       <PlanWeek
+        categoryList={categoryList}
         familyId={family.familyId}
         meals={(meals as Pick<Meal, "id" | "name">[]) ?? []}
         recipes={recipeRows.map((r) => ({
           id: r.id,
           name: r.title,
-          category: r.category,
+          categories: categoriesOf(r),
           search: [r.title, ...(ingredientsByRecipe.get(r.id) ?? [])]
             .join(" ")
             .toLowerCase(),

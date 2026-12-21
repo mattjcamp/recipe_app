@@ -17,6 +17,16 @@ import {
   reconcileRecipes,
 } from "@/lib/offline/recipes";
 import { warmRoutes } from "@/lib/offline/warm";
+import CategoryPicker from "@/components/CategoryPicker";
+import {
+  cacheCategoryList,
+  categoriesOf,
+  fetchCategoryList,
+  getCachedCategoryList,
+  isPinnedCategory,
+  sortCategoryNames,
+  type CategoryInfo,
+} from "@/lib/recipeCategories";
 
 // Remembers the selected category across navigations (viewing a recipe,
 // switching tabs) and app restarts.
@@ -25,7 +35,7 @@ const CATEGORY_KEY = "recipes.category";
 export type RecipeListItem = {
   id: string;
   title: string;
-  category: string; // "" means uncategorized
+  categories: string[]; // empty means uncategorized
   thumb: string | null;
   ingredients: string; // lowercased, space-joined ingredient names for search
   pinned: boolean;
@@ -51,7 +61,7 @@ function toListItems(
   return recipes.map((r) => ({
     id: r.id,
     title: r.title,
-    category: r.category?.trim() || "",
+    categories: categoriesOf(r),
     thumb: r.image_url ? thumbs[r.image_url] ?? null : null,
     ingredients: (byRecipe.get(r.id) ?? []).join(" ").toLowerCase(),
     pinned: r.is_pinned,
@@ -125,21 +135,49 @@ function RecipeCard({
 // Offline-first recipe list. Renders from the local cookbook cache so the tab
 // opens instantly with no connection, then mirrors the server's copy whenever
 // one is available. Filtering (free-text search across titles and ingredient
-// names, plus a category dropdown) is entirely client-side.
+// names, plus a category dropdown) is entirely client-side. A recipe in several
+// categories is listed under each; pinned categories come first.
 export default function RecipeBrowser({
   initialRecipes,
   initialIngredients,
   initialThumbs,
+  initialCategories,
 }: {
   initialRecipes: Recipe[];
   initialIngredients: RecipeIngredient[];
   initialThumbs: Record<string, string>;
+  initialCategories: CategoryInfo[];
 }) {
   const online = useOnline();
   // undefined = still reading the cache; [] = genuinely empty cookbook.
   const [items, setItems] = useState<RecipeListItem[] | undefined>(undefined);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
+  const [categoryList, setCategoryList] = useState<CategoryInfo[]>([]);
+  const [managing, setManaging] = useState(false);
+
+  // The family's category list (for pins): local copy first, then the server
+  // render, then a fresh fetch when online.
+  useEffect(() => {
+    let active = true;
+    const cached = getCachedCategoryList();
+    if (cached.length) setCategoryList(cached);
+    else if (initialCategories.length) {
+      setCategoryList(initialCategories);
+      cacheCategoryList(initialCategories);
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine) {
+      fetchCategoryList(createClient()).then((list) => {
+        // An empty answer may be a failed fetch: keep what we have.
+        if (!active || list.length === 0) return;
+        setCategoryList(list);
+        cacheCategoryList(list);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [initialCategories]);
 
   useEffect(() => {
     let active = true;
@@ -183,7 +221,8 @@ export default function RecipeBrowser({
     if (!items) return;
     try {
       const saved = window.localStorage.getItem(CATEGORY_KEY);
-      if (saved && items.some((i) => i.category === saved)) setCategory(saved);
+      if (saved && items.some((i) => i.categories.includes(saved)))
+        setCategory(saved);
     } catch {
       // storage unavailable (private mode etc.) — start at "All categories"
     }
@@ -233,14 +272,14 @@ export default function RecipeBrowser({
 
   const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const it of list) if (it.category) set.add(it.category);
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [list]);
+    for (const it of list) for (const c of it.categories) set.add(c);
+    return sortCategoryNames(set, categoryList);
+  }, [list, categoryList]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return list.filter((it) => {
-      if (category && it.category !== category) return false;
+      if (category && !it.categories.includes(category)) return false;
       if (!q) return true;
       return it.title.toLowerCase().includes(q) || it.ingredients.includes(q);
     });
@@ -248,22 +287,28 @@ export default function RecipeBrowser({
 
   // Pinned recipes surface in their own section at the top and stay visible
   // regardless of the search box or the category filter; the rest are filtered
-  // as usual and grouped by category.
+  // as usual and grouped by category (a recipe shows under each of its
+  // categories; pinned categories first, Uncategorized last).
   const pinnedList = list.filter((r) => isPinned(r));
 
   const unpinned = filtered.filter((r) => !isPinned(r));
 
   const groups = new Map<string, RecipeListItem[]>();
   for (const r of unpinned) {
-    const key = r.category || "";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(r);
+    // With a category picked, list its recipes once, under that heading.
+    const keys = category ? [category] : r.categories.length ? r.categories : [""];
+    for (const key of keys) {
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(r);
+    }
   }
-  const orderedKeys = [...groups.keys()].sort((a, b) => {
-    if (a === "") return 1;
-    if (b === "") return -1;
-    return a.localeCompare(b);
-  });
+  const orderedKeys = [
+    ...sortCategoryNames(
+      [...groups.keys()].filter((k) => k !== ""),
+      categoryList,
+    ),
+    ...(groups.has("") ? [""] : []),
+  ];
 
   return (
     <div>
@@ -316,11 +361,48 @@ export default function RecipeBrowser({
               <option value="">All categories</option>
               {categories.map((c) => (
                 <option key={c} value={c}>
-                  {c}
+                  {isPinnedCategory(c, categoryList) ? `📌 ${c}` : c}
                 </option>
               ))}
             </select>
+            {online && (
+              <button
+                type="button"
+                onClick={() => setManaging((m) => !m)}
+                aria-expanded={managing}
+                className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                {managing ? "Done" : "Categories"}
+              </button>
+            )}
           </div>
+
+          {managing && online && (
+            <div className="mb-4">
+              <CategoryPicker
+                list={categoryList}
+                onListChange={(next) => {
+                  const removed = next.length < categoryList.length;
+                  setCategoryList(next);
+                  if (!removed) return;
+                  // Removing a category takes it off recipes on the server;
+                  // pull the cookbook again so the list shows that.
+                  const names = new Set(next.map((c) => c.name));
+                  if (category && !names.has(category)) changeCategory("");
+                  fetchAndCacheCookbook().then((snap) => {
+                    if (snap)
+                      setItems(
+                        toListItems(snap.recipes, snap.ingredients, snap.thumbs),
+                      );
+                  });
+                }}
+              />
+              <p className="mt-1 text-xs text-slate-400">
+                📌 Pinned categories list first. Removing one takes it off every
+                recipe, but keeps the recipes.
+              </p>
+            </div>
+          )}
 
           {pinError && (
             <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -360,6 +442,7 @@ export default function RecipeBrowser({
               {orderedKeys.map((key) => (
                 <section key={key || "uncategorized"}>
                   <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    {key && isPinnedCategory(key, categoryList) ? "📌 " : ""}
                     {key || "Uncategorized"}
                   </h2>
                   <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">

@@ -27,6 +27,7 @@ import RecipePhoto from "./RecipePhoto";
 import AddToPlan from "./AddToPlan";
 import RecipeIngredients from "./RecipeIngredients";
 import ShareRecipe from "./ShareRecipe";
+import RecipeNutrition from "./RecipeNutrition";
 
 type Supabase = ReturnType<typeof createClient>;
 
@@ -348,6 +349,18 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
           recipeSlug={r.slug}
         />
       )}
+
+      <RecipeNutrition
+        recipeId={r.id}
+        saved={r.nutrition}
+        ings={ings}
+        online={online}
+        onSaved={(nutrition) => {
+          const updated = { ...r, nutrition };
+          setRecipe(updated);
+          void cacheRecipe(updated);
+        }}
+      />
     </div>
   );
 }

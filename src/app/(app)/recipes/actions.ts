@@ -10,6 +10,7 @@ import {
   type ExampleRecipe,
   type GenerateResult,
 } from "@/lib/recipeGenerate";
+import { estimateNutrition, type NutritionResult } from "@/lib/recipeNutritionAI";
 
 // Result of an import attempt.
 //
@@ -456,4 +457,62 @@ export async function deleteRecipeCategory(
   if (error) return { ok: false, message: error.message };
   revalidatePath("/recipes", "layout");
   return { ok: true };
+}
+
+// Estimate a recipe's calories and macros with Claude and save the result on
+// the recipe (recipes.nutrition), so it shows on the detail screen without
+// calling the API again. Returned rather than thrown so the message survives
+// Next.js's production error redaction.
+export async function calculateRecipeNutrition(
+  recipeId: string,
+): Promise<NutritionResult> {
+  const id = String(recipeId ?? "");
+  if (!id) return { ok: false, message: "Recipe not found." };
+
+  const supabase = await createClient();
+  const [{ data: recipe }, { data: ings, error: ingError }] = await Promise.all([
+    supabase
+      .from("recipes")
+      .select("id, title, description, instructions")
+      .eq("id", id)
+      .maybeSingle(),
+    supabase
+      .from("recipe_ingredients")
+      .select("free_text, quantity, unit, note, is_heading, sort_order")
+      .eq("recipe_id", id)
+      .order("sort_order", { ascending: true }),
+  ]);
+  if (!recipe) return { ok: false, message: "Recipe not found." };
+  if (ingError) return { ok: false, message: "Couldn't load the ingredients. Try again." };
+
+  const result = await estimateNutrition({
+    title: recipe.title,
+    notes: recipe.description,
+    instructions: recipe.instructions ?? "",
+    ingredients: (ings ?? []).map((i) => ({
+      free_text: i.free_text,
+      quantity: i.quantity,
+      unit: i.unit,
+      note: i.note,
+      is_heading: !!i.is_heading,
+    })),
+  });
+  if (!result.ok) return result;
+
+  const { error } = await supabase
+    .from("recipes")
+    .update({ nutrition: result.nutrition })
+    .eq("id", id);
+  if (error) {
+    console.error("Saving nutrition failed", error.message);
+    return {
+      ok: false,
+      message: /nutrition/.test(error.message)
+        ? "The database isn't ready for nutrition yet: run supabase/recipe_nutrition.sql in Supabase."
+        : `Couldn't save the nutrition: ${error.message}`,
+    };
+  }
+
+  revalidatePath(`/recipes/${id}`);
+  return result;
 }

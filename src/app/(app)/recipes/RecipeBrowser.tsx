@@ -2,7 +2,7 @@
 
 import { LoadingState } from "@/components/Spinner";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Recipe, RecipeIngredient } from "@/lib/database.types";
 import { useOnline } from "@/lib/useOnline";
@@ -17,7 +17,7 @@ import {
   reconcileRecipes,
 } from "@/lib/offline/recipes";
 import { warmRoutes } from "@/lib/offline/warm";
-import CategoryPicker from "@/components/CategoryPicker";
+import { setRecipeCategoryPinned } from "./actions";
 import {
   cacheCategoryList,
   categoriesOf,
@@ -154,7 +154,6 @@ export default function RecipeBrowser({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [categoryList, setCategoryList] = useState<CategoryInfo[]>([]);
-  const [managing, setManaging] = useState(false);
 
   // The family's category list (for pins): local copy first, then the server
   // render, then a fresh fetch when online.
@@ -268,6 +267,24 @@ export default function RecipeBrowser({
     if (row) await cacheRecipe({ ...row, is_pinned: next });
   }
 
+  // Pin or unpin a category from the dropdown (online only, like recipe pins).
+  async function toggleCategoryPin(c: CategoryInfo) {
+    const next = !c.pinned;
+    const apply = (pinned: boolean) =>
+      setCategoryList((cur) => {
+        const updated = cur.map((x) => (x.id === c.id ? { ...x, pinned } : x));
+        cacheCategoryList(updated);
+        return updated;
+      });
+    apply(next); // optimistic
+    setPinError(null);
+    const res = await setRecipeCategoryPinned(c.id, next);
+    if (!res.ok) {
+      apply(!next);
+      setPinError(res.message ?? "Couldn't change the pin.");
+    }
+  }
+
   const list = useMemo(() => items ?? [], [items]);
 
   const categories = useMemo(() => {
@@ -353,56 +370,15 @@ export default function RecipeBrowser({
               placeholder="Search recipes or ingredients…"
               className="w-full rounded-lg border border-slate-300 px-3 py-2"
             />
-            <select
+            <CategoryFilter
               value={category}
-              onChange={(e) => changeCategory(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 sm:w-56"
-            >
-              <option value="">All categories</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {isPinnedCategory(c, categoryList) ? `📌 ${c}` : c}
-                </option>
-              ))}
-            </select>
-            {online && (
-              <button
-                type="button"
-                onClick={() => setManaging((m) => !m)}
-                aria-expanded={managing}
-                className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                {managing ? "Done" : "Categories"}
-              </button>
-            )}
+              categories={categories}
+              list={categoryList}
+              canPin={online}
+              onChange={changeCategory}
+              onPin={toggleCategoryPin}
+            />
           </div>
-
-          {managing && online && (
-            <div className="mb-4">
-              <CategoryPicker
-                list={categoryList}
-                onListChange={(next) => {
-                  const removed = next.length < categoryList.length;
-                  setCategoryList(next);
-                  if (!removed) return;
-                  // Removing a category takes it off recipes on the server;
-                  // pull the cookbook again so the list shows that.
-                  const names = new Set(next.map((c) => c.name));
-                  if (category && !names.has(category)) changeCategory("");
-                  fetchAndCacheCookbook().then((snap) => {
-                    if (snap)
-                      setItems(
-                        toListItems(snap.recipes, snap.ingredients, snap.thumbs),
-                      );
-                  });
-                }}
-              />
-              <p className="mt-1 text-xs text-slate-400">
-                📌 Pinned categories list first. Removing one takes it off every
-                recipe, but keeps the recipes.
-              </p>
-            </div>
-          )}
 
           {pinError && (
             <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -461,6 +437,132 @@ export default function RecipeBrowser({
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+// The category filter: a dropdown like a <select>, but each category row has a
+// 📌 to pin it, so pinned categories list first here and in the recipe list.
+function CategoryFilter({
+  value,
+  categories,
+  list,
+  canPin,
+  onChange,
+  onPin,
+}: {
+  value: string;
+  categories: string[]; // already in pinned-first order
+  list: CategoryInfo[];
+  canPin: boolean;
+  onChange: (value: string) => void;
+  onPin: (c: CategoryInfo) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | TouchEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("touchstart", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("touchstart", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const find = (name: string) =>
+    list.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  const row =
+    "flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50";
+
+  return (
+    <div ref={ref} className="relative sm:w-56">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left"
+      >
+        <span className="truncate">
+          {value
+            ? `${isPinnedCategory(value, list) ? "📌 " : ""}${value}`
+            : "All categories"}
+        </span>
+        <span aria-hidden className="text-xs text-slate-500">
+          ▾
+        </span>
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          className="absolute right-0 z-20 mt-1 max-h-80 w-full min-w-56 overflow-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+        >
+          <li>
+            <button
+              type="button"
+              role="option"
+              aria-selected={value === ""}
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+              }}
+              className={`${row} ${value === "" ? "font-medium text-emerald-700" : ""}`}
+            >
+              All categories
+            </button>
+          </li>
+          {categories.map((name) => {
+            const info = find(name);
+            const pinned = !!info?.pinned;
+            return (
+              <li key={name} className="flex items-center">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={value === name}
+                  onClick={() => {
+                    onChange(name);
+                    setOpen(false);
+                  }}
+                  className={`${row} flex-1 ${
+                    value === name ? "font-medium text-emerald-700" : ""
+                  }`}
+                >
+                  {name}
+                </button>
+                {info && (
+                  <button
+                    type="button"
+                    onClick={() => onPin(info)}
+                    disabled={!canPin}
+                    aria-label={pinned ? `Unpin ${name}` : `Pin ${name}`}
+                    title={
+                      canPin
+                        ? pinned
+                          ? "Unpin"
+                          : "Pin so it lists first"
+                        : "Pinning needs a connection"
+                    }
+                    className={`px-3 py-2 text-base disabled:cursor-not-allowed ${
+                      pinned ? "" : "opacity-25 grayscale hover:opacity-60"
+                    }`}
+                  >
+                    📌
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

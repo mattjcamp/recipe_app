@@ -100,7 +100,8 @@ export interface Recipe {
   created_by: string | null;
   title: string;
   description: string | null;
-  category: string | null;
+  category: string | null; // first of `categories`, kept in step by a trigger
+  categories: string[]; // every category the recipe is in, in picked order
   servings: number | null;
   prep_minutes: number | null;
   cook_minutes: number | null;
@@ -112,6 +113,15 @@ export interface Recipe {
   slug: string | null; // URL slug, assigned on first publish
   created_at: string;
   updated_at: string;
+}
+
+// A family's named recipe category. Pinned ones list first everywhere.
+export interface RecipeCategory {
+  id: string;
+  family_id: string;
+  name: string;
+  pinned: boolean;
+  created_at: string;
 }
 
 export interface RecipeIngredient {

@@ -112,7 +112,7 @@ export async function generateRecipeWithAI(
   if (!family) return { ok: false, message: "Sign in to create recipes." };
 
   const supabase = await createClient();
-  const [{ data: catalog }, { data: recipes }] = await Promise.all([
+  const [{ data: catalog }, { data: recipes }, { data: catRows }] = await Promise.all([
     supabase
       .from("ingredients")
       .select("id, name, aliases")
@@ -122,15 +122,10 @@ export async function generateRecipeWithAI(
       .select("id, title, category, description, instructions")
       .order("created_at", { ascending: false })
       .limit(50),
+    supabase.from("recipe_categories").select("name").order("name"),
   ]);
 
-  const categories = [
-    ...new Set(
-      (recipes ?? [])
-        .map((r) => (r.category ?? "").trim())
-        .filter(Boolean),
-    ),
-  ];
+  const categories = (catRows ?? []).map((c) => c.name as string);
 
   // Two recent recipes that have steps make good style examples.
   const picked = (recipes ?? [])
@@ -203,6 +198,18 @@ function parseIngredientRows(formData: FormData, recipeId: string) {
     }));
 }
 
+// The category picker submits the chosen names as a JSON array. The database
+// trigger trims them, matches the family's spelling and drops duplicates.
+function parseCategories(formData: FormData): string[] {
+  try {
+    const raw = JSON.parse(String(formData.get("categories_json") || "[]"));
+    if (!Array.isArray(raw)) return [];
+    return raw.map((c) => String(c ?? "").trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export async function createRecipe(formData: FormData) {
   const family = await getCurrentFamily();
   if (!family) redirect("/onboarding");
@@ -224,7 +231,7 @@ export async function createRecipe(formData: FormData) {
       family_id: family.familyId,
       created_by: user?.id ?? null,
       title,
-      category: String(formData.get("category") || "").trim() || null,
+      categories: parseCategories(formData),
       instructions: steps,
       description: String(formData.get("notes") || "").trim() || null,
       source_url: String(formData.get("source_url") || "").trim() || null,
@@ -260,7 +267,7 @@ export async function updateRecipe(formData: FormData) {
     .from("recipes")
     .update({
       title,
-      category: String(formData.get("category") || "").trim() || null,
+      categories: parseCategories(formData),
       instructions: steps,
       description: String(formData.get("notes") || "").trim() || null,
     })
@@ -390,4 +397,63 @@ export async function setRecipeImage(recipeId: string, path: string | null) {
   await supabase.from("recipes").update({ image_url: path }).eq("id", recipeId);
   revalidatePath(`/recipes/${recipeId}`);
   revalidatePath("/recipes");
+}
+
+// ---- the family's category list ---------------------------------------------
+// Called from CategoryPicker. Returned rather than thrown, for the same reason
+// as ImportResult above.
+
+export type CategoryResult =
+  | { ok: true; category: { id: string; name: string; pinned: boolean } }
+  | { ok: false; message: string };
+
+export async function addRecipeCategory(rawName: string): Promise<CategoryResult> {
+  const name = String(rawName ?? "").trim().slice(0, 60);
+  if (!name) return { ok: false, message: "Type a name for the category." };
+  const family = await getCurrentFamily();
+  if (!family) return { ok: false, message: "Sign in to add categories." };
+
+  const supabase = await createClient();
+  // Same name in another case already there? Use that one.
+  const { data: existing } = await supabase
+    .from("recipe_categories")
+    .select("id, name, pinned")
+    .eq("family_id", family.familyId)
+    .ilike("name", name.replace(/[\\%_]/g, (m) => "\\" + m))
+    .maybeSingle();
+  if (existing) return { ok: true, category: existing };
+
+  const { data, error } = await supabase
+    .from("recipe_categories")
+    .insert({ family_id: family.familyId, name })
+    .select("id, name, pinned")
+    .single();
+  if (error || !data) return { ok: false, message: error?.message ?? "Couldn't add it." };
+  revalidatePath("/recipes");
+  return { ok: true, category: data };
+}
+
+export async function setRecipeCategoryPinned(
+  id: string,
+  pinned: boolean,
+): Promise<{ ok: boolean; message?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("recipe_categories")
+    .update({ pinned })
+    .eq("id", id);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/recipes");
+  return { ok: true };
+}
+
+// Removes the category from the list and from every recipe that had it.
+export async function deleteRecipeCategory(
+  id: string,
+): Promise<{ ok: boolean; message?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_recipe_category", { p_id: id });
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/recipes", "layout");
+  return { ok: true };
 }

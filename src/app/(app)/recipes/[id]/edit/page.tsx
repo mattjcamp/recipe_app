@@ -5,6 +5,7 @@ import type { PickerItem } from "@/components/ItemPicker";
 import RecipeForm from "@/components/RecipeForm";
 import type { RecipeIngredientRow } from "@/components/RecipeIngredientsEditor";
 import { updateRecipe } from "../../actions";
+import { categoriesOf, fetchCategoryList } from "@/lib/recipeCategories";
 import DeleteRecipe from "./DeleteRecipe";
 
 export default async function EditRecipePage({
@@ -27,7 +28,7 @@ export default async function EditRecipePage({
   if (!recipe) notFound();
   const r = recipe as Recipe;
 
-  const [{ data: ingData }, { data: catalog }] = await Promise.all([
+  const [{ data: ingData }, { data: catalog }, categoryList] = await Promise.all([
     supabase
       .from("recipe_ingredients")
       .select("*")
@@ -37,6 +38,7 @@ export default async function EditRecipePage({
       .from("ingredients")
       .select("id, name, default_unit, aliases")
       .order("name", { ascending: true }),
+    fetchCategoryList(supabase),
   ]);
 
   const ingredientRows: RecipeIngredientRow[] = (
@@ -66,9 +68,10 @@ export default async function EditRecipePage({
         <input type="hidden" name="id" value={r.id} />
         <RecipeForm
           recipeId={r.id}
+          categoryList={categoryList}
           defaults={{
             title: r.title,
-            category: r.category ?? "",
+            categories: categoriesOf(r),
             instructions: r.instructions ?? "",
             notes: r.description ?? "",
           }}

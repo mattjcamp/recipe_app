@@ -1,5 +1,6 @@
 "use client";
 
+import type { CategoryInfo } from "@/lib/recipeCategories";
 import { useState } from "react";
 import RecipeForm from "@/components/RecipeForm";
 import type { PickerItem } from "@/components/ItemPicker";
@@ -8,8 +9,10 @@ import { createRecipe, importRecipeFromUrl } from "../actions";
 
 export default function ImportRecipe({
   catalog,
+  categoryList,
 }: {
   catalog: PickerItem[];
+  categoryList: CategoryInfo[];
 }) {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -147,12 +150,13 @@ export default function ImportRecipe({
         <RecipeForm
           defaults={{
             title: parsed.title,
-            category: parsed.category,
+            categories: parsed.category ? [parsed.category] : [],
             instructions: parsed.instructions,
             notes: parsed.notes,
           }}
           ingredientRows={parsed.ingredients}
           catalog={catalog}
+          categoryList={categoryList}
         />
         <button className="rounded-lg bg-emerald-600 px-3 py-2 font-medium text-white hover:bg-emerald-700">
           Save recipe

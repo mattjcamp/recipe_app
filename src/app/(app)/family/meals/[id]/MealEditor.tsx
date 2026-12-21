@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  isPinnedCategory,
+  sortCategoryNames,
+  type CategoryInfo,
+} from "@/lib/recipeCategories";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -22,7 +27,7 @@ type CatalogOption = { id: string; name: string; image_path: string | null };
 type RecipeOption = {
   id: string;
   title: string;
-  category: string; // "" means uncategorized
+  categories: string[]; // empty means uncategorized
   ingredients: string; // lowercased, space-joined ingredient names for search
 };
 
@@ -31,12 +36,14 @@ export default function MealEditor({
   initialName,
   initialRecipes,
   allRecipes,
+  categoryList,
   catalog,
 }: {
   mealId: string;
   initialName: string;
   initialRecipes: MealPartRow[];
   allRecipes: RecipeOption[];
+  categoryList: CategoryInfo[];
   catalog: CatalogOption[];
 }) {
   const supabase = createClient();
@@ -53,9 +60,9 @@ export default function MealEditor({
 
   const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const r of allRecipes) if (r.category) set.add(r.category);
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [allRecipes]);
+    for (const r of allRecipes) for (const c of r.categories) set.add(c);
+    return sortCategoryNames(set, categoryList);
+  }, [allRecipes, categoryList]);
 
   const available = useMemo(() => {
     const used = new Set(
@@ -64,7 +71,7 @@ export default function MealEditor({
     const q = query.trim().toLowerCase();
     return allRecipes.filter((r) => {
       if (used.has(r.id)) return false;
-      if (category && r.category !== category) return false;
+      if (category && !r.categories.includes(category)) return false;
       if (!q) return true;
       return r.title.toLowerCase().includes(q) || r.ingredients.includes(q);
     });
@@ -350,7 +357,7 @@ export default function MealEditor({
                 <option value="">All categories</option>
                 {categories.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {isPinnedCategory(c, categoryList) ? `📌 ${c}` : c}
                   </option>
                 ))}
               </select>
@@ -370,9 +377,9 @@ export default function MealEditor({
                     >
                       <span className="truncate">{r.title}</span>
                       <span className="flex shrink-0 items-center gap-2">
-                        {r.category && (
+                        {r.categories.length > 0 && (
                           <span className="hidden text-xs text-slate-400 sm:inline">
-                            {r.category}
+                            {r.categories.join(", ")}
                           </span>
                         )}
                         <span className="font-medium text-emerald-700">

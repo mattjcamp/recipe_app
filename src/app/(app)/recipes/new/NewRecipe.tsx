@@ -1,5 +1,6 @@
 "use client";
 
+import type { CategoryInfo } from "@/lib/recipeCategories";
 import { useState } from "react";
 import RecipeForm from "@/components/RecipeForm";
 import type { PickerItem } from "@/components/ItemPicker";
@@ -10,9 +11,11 @@ import { createRecipe, generateRecipeWithAI } from "../actions";
 // that drafts the fields from a short prompt for the user to review.
 export default function NewRecipe({
   catalog,
+  categoryList,
   aiEnabled,
 }: {
   catalog: PickerItem[];
+  categoryList: CategoryInfo[];
   aiEnabled: boolean;
 }) {
   const [prompt, setPrompt] = useState("");
@@ -102,7 +105,7 @@ export default function NewRecipe({
             draft
               ? {
                   title: draft.title,
-                  category: draft.category,
+                  categories: draft.category ? [draft.category] : [],
                   instructions: draft.instructions,
                   notes: draft.notes,
                 }
@@ -110,6 +113,7 @@ export default function NewRecipe({
           }
           ingredientRows={draft?.ingredients ?? []}
           catalog={catalog}
+          categoryList={categoryList}
         />
         <button className="rounded-lg bg-emerald-600 px-3 py-2 font-medium text-white hover:bg-emerald-700">
           Save recipe

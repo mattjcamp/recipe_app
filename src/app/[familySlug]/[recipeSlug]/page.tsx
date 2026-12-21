@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { categoriesOf } from "@/lib/recipeCategories";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Recipe, RecipeIngredient, Family } from "@/lib/database.types";
@@ -84,8 +85,10 @@ export default async function PublicRecipePage({
       <h1 className="mb-1 mt-1 text-3xl font-semibold text-slate-900">
         {recipe.title}
       </h1>
-      {recipe.category && (
-        <p className="mb-4 text-sm text-slate-500">{recipe.category}</p>
+      {categoriesOf(recipe).length > 0 && (
+        <p className="mb-4 text-sm text-slate-500">
+          {categoriesOf(recipe).join(" · ")}
+        </p>
       )}
 
       {photoUrl && (

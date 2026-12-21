@@ -172,7 +172,7 @@ function toRecipe(raw: unknown, catalog: CatalogLike[]): GeneratedRecipe | null 
 // The key as pasted into the hosting dashboard, minus stray whitespace,
 // quotes or a copied "ANTHROPIC_API_KEY=" prefix, which all make the API
 // reject an otherwise good key.
-function apiKey(): string {
+export function apiKey(): string {
   return (process.env.ANTHROPIC_API_KEY ?? "")
     .trim()
     .replace(/^ANTHROPIC_API_KEY\s*=\s*/, "")

@@ -111,6 +111,7 @@ export interface Recipe {
   is_pinned: boolean; // pinned to the top of the recipe list
   published: boolean; // shared as a public web page
   slug: string | null; // URL slug, assigned on first publish
+  nutrition?: unknown; // saved macro estimate (see lib/recipeNutrition.ts), or null
   created_at: string;
   updated_at: string;
 }

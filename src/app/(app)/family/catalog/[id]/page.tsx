@@ -11,6 +11,8 @@ import { updateIngredient, setIngredientImage } from "../actions";
 import DeleteIngredient from "./DeleteIngredient";
 import MergeIngredient from "./MergeIngredient";
 import { forgetMergedName } from "../linkActions";
+import ItemPrices from "./ItemPrices";
+import type { PriceEntry } from "@/lib/unitPrice";
 
 export default async function CatalogItemPage({
   params,
@@ -56,7 +58,13 @@ export default async function CatalogItemPage({
   const recipeList = (recipeRows as { id: string; title: string }[]) ?? [];
   const madeFrom = recipeList.find((r) => r.id === ing.recipe_id) ?? null;
 
-  const [{ data: usedIn }, { data: listRows }, { data: others }] = await Promise.all([
+  const [
+    { data: usedIn },
+    { data: listRows },
+    { data: others },
+    { data: priceRows },
+    { data: storeRows },
+  ] = await Promise.all([
     supabase
       .from("recipe_ingredients")
       .select("recipe_id, recipes!inner(id, title)")
@@ -70,7 +78,27 @@ export default async function CatalogItemPage({
       .select("id, name")
       .neq("id", ing.id)
       .order("name", { ascending: true }),
+    // Price log (empty until supabase/item_prices.sql is applied).
+    supabase
+      .from("item_prices")
+      .select("id, store, price, size, unit, seen_on, notes, created_at")
+      .eq("ingredient_id", ing.id),
+    // Stores the family has priced anything at, to suggest in the form.
+    supabase
+      .from("item_prices")
+      .select("store, seen_on")
+      .order("seen_on", { ascending: false })
+      .limit(500),
   ]);
+  const knownStores: string[] = [];
+  const storeKeys = new Set<string>();
+  for (const r of (storeRows as { store: string }[]) ?? []) {
+    const k = r.store.trim().toLowerCase();
+    if (!storeKeys.has(k)) {
+      storeKeys.add(k);
+      knownStores.push(r.store);
+    }
+  }
   type RecipeRef = { id: string; title: string };
   const recipes = new Map<string, RecipeRef>();
   for (const r of (usedIn as { recipes: RecipeRef | RecipeRef[] }[]) ?? []) {
@@ -156,6 +184,15 @@ export default async function CatalogItemPage({
         </button>
       </form>
 
+      {!ing.recipe_id && (
+        <ItemPrices
+          ingredientId={ing.id}
+          itemName={ing.name}
+          entries={(priceRows as PriceEntry[]) ?? []}
+          knownStores={knownStores}
+          defaultUnit={ing.default_unit}
+        />
+      )}
 
       <section className="mt-8 border-t border-slate-200 pt-4">
         <h2 className="mb-2 text-sm font-medium text-slate-600">Used in</h2>

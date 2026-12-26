@@ -5,15 +5,16 @@
 // one base unit per kind of measure, and the price divided by it:
 //   weight → $/oz  (or $/lb when the item is bought by the pound or kilo)
 //   volume → $/fl oz
+//   area   → $/sq ft (foil, plastic wrap, parchment)
 //   count  → $/each
-// Weight and volume can't be compared with each other, so an item is ranked
+// Different kinds of measure can't be compared with each other, so an item is ranked
 // within the kind of measure most of its entries use.
 
-export type Dimension = "weight" | "volume" | "count";
+export type Dimension = "weight" | "volume" | "area" | "count";
 
 type UnitDef = { label: string; dim: Dimension; toBase: number };
 
-// toBase: how many base units (oz, fl oz, each) one of this unit holds.
+// toBase: how many base units (oz, fl oz, sq ft, each) one of this unit holds.
 const UNITS: Record<string, UnitDef> = {
   oz: { label: "oz", dim: "weight", toBase: 1 },
   lb: { label: "lb", dim: "weight", toBase: 16 },
@@ -26,12 +27,13 @@ const UNITS: Record<string, UnitDef> = {
   pt: { label: "pt", dim: "volume", toBase: 16 },
   qt: { label: "qt", dim: "volume", toBase: 32 },
   gal: { label: "gal", dim: "volume", toBase: 128 },
+  "sq ft": { label: "sq ft", dim: "area", toBase: 1 },
   each: { label: "each", dim: "count", toBase: 1 },
 };
 
 // What the size dropdown offers, in this order.
 export const PRICE_UNITS: { value: string; label: string }[] = [
-  "oz", "lb", "g", "kg", "fl oz", "ml", "l", "qt", "gal", "each",
+  "oz", "lb", "g", "kg", "fl oz", "ml", "l", "qt", "gal", "sq ft", "each",
 ].map((value) => ({ value, label: UNITS[value].label }));
 
 const ALIASES: Record<string, string> = {
@@ -43,6 +45,8 @@ const ALIASES: Record<string, string> = {
   milliliter: "ml", milliliters: "ml", millilitre: "ml", millilitres: "ml",
   liter: "l", liters: "l", litre: "l", litres: "l", ltr: "l",
   cups: "cup", pint: "pt", pints: "pt", quart: "qt", quarts: "qt", gallon: "gal", gallons: "gal",
+  sqft: "sq ft", "sq. ft": "sq ft", "sq. ft.": "sq ft", "sq ft.": "sq ft", "sq feet": "sq ft", "sq. feet": "sq ft",
+  "square foot": "sq ft", "square feet": "sq ft", "ft²": "sq ft", ft2: "sq ft", sf: "sq ft",
   ea: "each", ct: "each", count: "each", pc: "each", pcs: "each", piece: "each", pieces: "each",
 };
 
@@ -72,7 +76,7 @@ export type PriceEntry = {
 
 export type Priced = PriceEntry & {
   dim: Dimension | null;
-  perBase: number | null; // dollars per oz / fl oz / each
+  perBase: number | null; // dollars per oz / fl oz / sq ft / each
 };
 
 export function withUnitPrice(e: PriceEntry): Priced {
@@ -94,6 +98,7 @@ export function basisFor(dim: Dimension, entries: Priced[]): Basis {
     return byPound ? { dim, label: "lb", factor: 16 } : { dim, label: "oz", factor: 1 };
   }
   if (dim === "volume") return { dim, label: "fl oz", factor: 1 };
+  if (dim === "area") return { dim, label: "sq ft", factor: 1 };
   return { dim, label: "each", factor: 1 };
 }
 

@@ -37,7 +37,7 @@ function packText(e: Priced) {
 }
 
 // Price log on a catalog item: what it cost at each store, compared by unit
-// price ($/oz, $/fl oz, $/each) so different pack sizes compare fairly.
+// price ($/oz, $/fl oz, $/sq ft, $/each) so different pack sizes compare fairly.
 export default function ItemPrices({
   ingredientId,
   itemName,

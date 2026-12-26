@@ -3,7 +3,7 @@
 --
 -- Each row is one price seen for a catalog item at a store: "Olive Oil,
 -- ShopRite, $8.99 for 16.9 fl oz on Dec 21". The app works out a unit price
--- ($/oz, $/fl oz, $/each…) from price ÷ size so different stores and pack
+-- ($/oz, $/fl oz, $/sq ft, $/each…) from price ÷ size so different stores and pack
 -- sizes can be compared fairly (see src/lib/unitPrice.ts).
 --
 --   store       where it was seen ("ShopRite", "Corrado's")

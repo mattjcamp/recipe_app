@@ -31,10 +31,42 @@ export function renderInline(text: string, keyPrefix: string): React.ReactNode[]
   return nodes;
 }
 
+const BULLET = /^\s*[-*]\s+/;
+
+// Identifies a bullet by its wording, plus a count so repeated lines stay
+// separate. Unlike a line number, this survives edits elsewhere in the text.
+function bulletIdMaker() {
+  const seen = new Map<string, number>();
+  return (item: string) => {
+    const n = seen.get(item) ?? 0;
+    seen.set(item, n + 1);
+    return `${n}:${item}`;
+  };
+}
+
+// The id of every bullet in the text, in order.
+export function bulletIds(text: string): string[] {
+  const idOf = bulletIdMaker();
+  return (text ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((l) => BULLET.test(l))
+    .map((l) => idOf(l.replace(BULLET, "")));
+}
+
 // Minimal markdown: headings (#, ##, ###), bullet lists (- / *), paragraphs
 // with line breaks, and the inline formatting above. Intentionally does NOT
 // auto-number — typed numbers (e.g. "1.") render literally.
-export default function SimpleMarkdown({ text }: { text: string }) {
+//
+// With `crossOff`, bullets become checkbox rows that can be crossed off.
+export default function SimpleMarkdown({
+  text,
+  crossOff,
+}: {
+  text: string;
+  crossOff?: { crossed: Set<string>; toggle: (id: string) => void };
+}) {
+  const idOf = bulletIdMaker();
   const lines = (text ?? "").replace(/\r\n/g, "\n").split("\n");
   const blocks: React.ReactNode[] = [];
   let i = 0;
@@ -69,6 +101,39 @@ export default function SimpleMarkdown({ text }: { text: string }) {
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
         items.push(lines[i].replace(/^\s*[-*]\s+/, ""));
         i++;
+      }
+      if (crossOff) {
+        blocks.push(
+          <ul key={key} className="my-3 flex flex-col gap-2 first:mt-0 last:mb-0">
+            {items.map((it, idx) => {
+              const id = idOf(it);
+              const done = crossOff.crossed.has(id);
+              return (
+                <li key={id}>
+                  <label
+                    className={`flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 ${
+                      done ? "bg-slate-50" : "bg-white"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={done}
+                      onChange={() => crossOff.toggle(id)}
+                      className="h-7 w-7 shrink-0 accent-emerald-600 sm:h-5 sm:w-5"
+                    />
+                    <span
+                      className={`min-w-0 flex-1 ${done ? "text-slate-400 line-through" : ""}`}
+                    >
+                      {renderInline(it, `l${key}-${idx}-`)}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>,
+        );
+        key++;
+        continue;
       }
       blocks.push(
         <ul key={key} className="ml-5 list-disc space-y-1">

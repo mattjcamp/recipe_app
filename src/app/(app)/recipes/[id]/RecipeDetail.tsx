@@ -337,6 +337,18 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
         </p>
       )}
 
+      <RecipeNutrition
+        recipeId={r.id}
+        saved={r.nutrition}
+        ings={ings}
+        online={online}
+        onSaved={(nutrition) => {
+          const updated = { ...r, nutrition };
+          setRecipe(updated);
+          void cacheRecipe(updated);
+        }}
+      />
+
       {online && familyId && (
         <AddToPlan recipeId={r.id} familyId={familyId} />
       )}
@@ -349,18 +361,6 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
           recipeSlug={r.slug}
         />
       )}
-
-      <RecipeNutrition
-        recipeId={r.id}
-        saved={r.nutrition}
-        ings={ings}
-        online={online}
-        onSaved={(nutrition) => {
-          const updated = { ...r, nutrition };
-          setRecipe(updated);
-          void cacheRecipe(updated);
-        }}
-      />
     </div>
   );
 }

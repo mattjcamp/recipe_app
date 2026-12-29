@@ -1,45 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Ingredient, RecipeIngredient } from "@/lib/database.types";
 import { scaleQuantityText } from "@/lib/quantity";
 import { itemKey } from "@/lib/itemKey";
 import { catalogMap, lookOf } from "@/lib/itemDisplay";
+import { useCrossedOff } from "@/lib/useCrossedOff";
 import { useItemThumbs } from "@/lib/useItemThumbs";
-
-// Which lines have been crossed off while cooking. Kept on this device so a
-// screen lock or a trip to another page mid-recipe doesn't lose your place,
-// and forgotten after a while so the next time you cook starts fresh.
-const USED_TTL_MS = 12 * 60 * 60 * 1000;
-const usedKey = (recipeId: string) => `recipe-used:${recipeId}`;
-
-function loadUsed(recipeId: string): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(usedKey(recipeId));
-    if (!raw) return new Set();
-    const { ids, at } = JSON.parse(raw) as { ids: string[]; at: number };
-    if (Date.now() - at > USED_TTL_MS) {
-      window.localStorage.removeItem(usedKey(recipeId));
-      return new Set();
-    }
-    return new Set(ids);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveUsed(recipeId: string, used: Set<string>) {
-  try {
-    if (used.size === 0) window.localStorage.removeItem(usedKey(recipeId));
-    else
-      window.localStorage.setItem(
-        usedKey(recipeId),
-        JSON.stringify({ ids: [...used], at: Date.now() }),
-      );
-  } catch {
-    // Storage unavailable (private mode, quota): checks just won't persist.
-  }
-}
 
 // The common cases get a button each; anything else goes through Custom.
 const FACTORS = [0.5, 1, 2];
@@ -82,24 +49,11 @@ export default function RecipeIngredients({
     ings.filter((i) => !i.is_heading).map((i) => lookOf(i, cat).image_path),
   );
 
-  const [used, setUsed] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    setUsed(loadUsed(recipeId));
-  }, [recipeId]);
-  function toggleUsed(id: string) {
-    setUsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      saveUsed(recipeId, next);
-      return next;
-    });
-  }
-  function clearUsed() {
-    const empty = new Set<string>();
-    saveUsed(recipeId, empty);
-    setUsed(empty);
-  }
+  const {
+    crossed: used,
+    toggle: toggleUsed,
+    clear: clearUsed,
+  } = useCrossedOff(`recipe-used:${recipeId}`);
   const lineIds = ings.filter((i) => !i.is_heading).map((i) => i.id);
   const usedCount = lineIds.filter((id) => used.has(id)).length;
 

@@ -26,6 +26,7 @@ import SimpleMarkdown from "@/components/SimpleMarkdown";
 import RecipePhoto from "./RecipePhoto";
 import AddToPlan from "./AddToPlan";
 import RecipeIngredients from "./RecipeIngredients";
+import RecipeSteps from "./RecipeSteps";
 import ShareRecipe from "./ShareRecipe";
 import RecipeNutrition from "./RecipeNutrition";
 
@@ -313,7 +314,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
         {r.instructions.trim() === "" ? (
           <p className="text-sm text-slate-500">No steps listed.</p>
         ) : (
-          <SimpleMarkdown text={r.instructions} />
+          <RecipeSteps recipeId={r.id} text={r.instructions} />
         )}
       </section>
 

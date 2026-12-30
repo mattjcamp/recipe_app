@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Recipe, RecipeIngredient, Family } from "@/lib/database.types";
 import { PHOTO_BUCKET, SIGNED_URL_TTL } from "@/lib/storage";
 import SimpleMarkdown, { markdownToPlain } from "@/components/SimpleMarkdown";
+import TimedSteps from "@/components/TimedSteps";
 import FramedPhoto from "@/components/FramedPhoto";
 
 // Public, read-only page for a shared recipe at /<family>/<recipe>.
@@ -136,7 +137,11 @@ export default async function PublicRecipePage({
         {recipe.instructions.trim() === "" ? (
           <p className="text-sm text-slate-500">No steps listed.</p>
         ) : (
-          <SimpleMarkdown text={recipe.instructions} />
+          <TimedSteps
+            recipeId={recipe.id}
+            title={recipe.title}
+            text={recipe.instructions}
+          />
         )}
       </section>
 

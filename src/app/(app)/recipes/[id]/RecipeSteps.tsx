@@ -1,15 +1,19 @@
 "use client";
 
-import SimpleMarkdown, { bulletIds } from "@/components/SimpleMarkdown";
+import { bulletIds } from "@/components/SimpleMarkdown";
+import TimedSteps from "@/components/TimedSteps";
 import { useCrossedOff } from "@/lib/useCrossedOff";
 
 // The recipe's instructions. Bulleted lines ("- ...") can be crossed off while
-// cooking, the same way ingredients can; everything else is plain markdown.
+// cooking, the same way ingredients can, and any time can be tapped to start a
+// timer; everything else is plain markdown.
 export default function RecipeSteps({
   recipeId,
+  title,
   text,
 }: {
   recipeId: string;
+  title: string;
   text: string;
 }) {
   const { crossed, toggle, clear } = useCrossedOff(
@@ -34,7 +38,12 @@ export default function RecipeSteps({
           </button>
         </div>
       )}
-      <SimpleMarkdown text={text} crossOff={{ crossed, toggle }} />
+      <TimedSteps
+        recipeId={recipeId}
+        title={title}
+        text={text}
+        crossOff={{ crossed, toggle }}
+      />
     </div>
   );
 }

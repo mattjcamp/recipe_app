@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { startAlarm, stopAlarm, unlockAlarm } from "@/lib/alarm";
+import { syncAlerts } from "@/lib/timerAlerts";
 
 // Cooking timers started from a recipe's steps.
 //
@@ -86,6 +87,7 @@ function refresh() {
   void keepAwake(
     timers.some((t) => t.pausedLeft === null && t.endAt - now < AWAKE_WITHIN),
   );
+  syncAlerts(timers);
   listeners.forEach((l) => l());
 }
 

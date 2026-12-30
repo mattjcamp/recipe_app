@@ -7,6 +7,7 @@ import { signOut } from "../../login/actions";
 import { createInvite, revokeInvite, removeMember } from "./actions";
 import CopyLink from "./CopyLink";
 import BackupRestore from "./BackupRestore";
+import TimerAlerts from "./TimerAlerts";
 
 export default async function FamilyPage({
   searchParams,
@@ -128,6 +129,8 @@ export default async function FamilyPage({
         <span className="font-medium">🍽️ Meals</span>
         <span className="text-slate-300">›</span>
       </Link>
+
+      <TimerAlerts />
 
       <BackupRestore
         familyId={family.familyId}

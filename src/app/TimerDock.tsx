@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import TimerControls from "@/components/TimerControls";
+import TimerAlertsPrompt from "@/components/TimerAlertsPrompt";
+import { loadAlertsKey, useOfferAlerts } from "@/lib/timerAlerts";
 import { isRinging, useNow, useTimers } from "@/lib/timers";
 
 // Timers at the bottom of the screen, for when the one in the recipe isn't in
@@ -12,7 +15,12 @@ export default function TimerDock() {
   const all = useTimers();
   const now = useNow(all.some((t) => t.pausedLeft === null));
   const timers = all.filter((t) => t.href !== pathname || isRinging(t, now));
-  if (timers.length === 0) return null;
+  const running = all.some((t) => t.pausedLeft === null && !isRinging(t, now));
+  const ask = useOfferAlerts() && running;
+  useEffect(() => {
+    if (running) void loadAlertsKey();
+  }, [running]);
+  if (timers.length === 0 && !ask) return null;
 
   return (
     <>
@@ -22,6 +30,7 @@ export default function TimerDock() {
         className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-w-2xl flex-col gap-2 p-3 sm:bottom-12"
         style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
       >
+        {ask && <TimerAlertsPrompt />}
         {timers.map((t) => (
           <div
             key={t.id}

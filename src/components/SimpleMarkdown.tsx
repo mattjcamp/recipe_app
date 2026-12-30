@@ -1,17 +1,28 @@
 import React from "react";
 
 // Inline formatting: **bold**, *italic* / _italic_, `code`. Renders to React
-// elements (text is escaped by React, so this is XSS-safe).
-export function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+// elements (text is escaped by React, so this is XSS-safe). `renderText`, if
+// given, draws each run of wording and is told where in the line it starts.
+export function renderInline(
+  text: string,
+  keyPrefix: string,
+  renderText?: (run: string, at: number) => React.ReactNode,
+): React.ReactNode[] {
+  const run = (s: string, at: number) =>
+    renderText ? (
+      <React.Fragment key={`${keyPrefix}t${at}`}>{renderText(s, at)}</React.Fragment>
+    ) : (
+      s
+    );
   const nodes: React.ReactNode[] = [];
   const regex = /(\*\*([^*]+)\*\*|`([^`]+)`|\*([^*]+)\*|_([^_]+)_)/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
   while ((m = regex.exec(text)) !== null) {
-    if (m.index > last) nodes.push(text.slice(last, m.index));
+    if (m.index > last) nodes.push(run(text.slice(last, m.index), last));
     if (m[2] !== undefined) {
-      nodes.push(<strong key={`${keyPrefix}${i}`}>{m[2]}</strong>);
+      nodes.push(<strong key={`${keyPrefix}${i}`}>{run(m[2], m.index)}</strong>);
     } else if (m[3] !== undefined) {
       nodes.push(
         <code
@@ -22,20 +33,20 @@ export function renderInline(text: string, keyPrefix: string): React.ReactNode[]
         </code>,
       );
     } else {
-      nodes.push(<em key={`${keyPrefix}${i}`}>{m[4] ?? m[5]}</em>);
+      nodes.push(<em key={`${keyPrefix}${i}`}>{run(m[4] ?? m[5], m.index)}</em>);
     }
     last = regex.lastIndex;
     i++;
   }
-  if (last < text.length) nodes.push(text.slice(last));
+  if (last < text.length) nodes.push(run(text.slice(last), last));
   return nodes;
 }
 
 const BULLET = /^\s*[-*]\s+/;
 
-// Identifies a bullet by its wording, plus a count so repeated lines stay
+// Identifies a line by its wording, plus a count so repeated lines stay
 // separate. Unlike a line number, this survives edits elsewhere in the text.
-function bulletIdMaker() {
+function lineIdMaker() {
   const seen = new Map<string, number>();
   return (item: string) => {
     const n = seen.get(item) ?? 0;
@@ -46,7 +57,7 @@ function bulletIdMaker() {
 
 // The id of every bullet in the text, in order.
 export function bulletIds(text: string): string[] {
-  const idOf = bulletIdMaker();
+  const idOf = lineIdMaker();
   return (text ?? "")
     .replace(/\r\n/g, "\n")
     .split("\n")
@@ -59,14 +70,26 @@ export function bulletIds(text: string): string[] {
 // auto-number — typed numbers (e.g. "1.") render literally.
 //
 // With `crossOff`, bullets become checkbox rows that can be crossed off.
+// With `renderText`, the caller draws the wording itself (e.g. to make times
+// tappable); the id it gets is stable for that spot in the text.
 export default function SimpleMarkdown({
   text,
   crossOff,
+  renderText,
 }: {
   text: string;
   crossOff?: { crossed: Set<string>; toggle: (id: string) => void };
+  renderText?: (run: string, id: string) => React.ReactNode;
 }) {
-  const idOf = bulletIdMaker();
+  const idOf = lineIdMaker();
+  const spotIdOf = lineIdMaker();
+  const inline = (line: string, keyPrefix: string) => {
+    if (!renderText) return renderInline(line, keyPrefix);
+    const lineId = spotIdOf(line);
+    return renderInline(line, keyPrefix, (run, at) =>
+      renderText(run, `${lineId}@${at}`),
+    );
+  };
   const lines = (text ?? "").replace(/\r\n/g, "\n").split("\n");
   const blocks: React.ReactNode[] = [];
   let i = 0;
@@ -88,7 +111,7 @@ export default function SimpleMarkdown({
           : "text-base font-semibold";
       blocks.push(
         <p key={key} className={`mt-3 first:mt-0 ${cls}`}>
-          {renderInline(heading[2], `h${key}-`)}
+          {inline(heading[2], `h${key}-`)}
         </p>,
       );
       key++;
@@ -117,6 +140,7 @@ export default function SimpleMarkdown({
                   >
                     <input
                       type="checkbox"
+                      aria-label={markdownToPlain(it)}
                       checked={done}
                       onChange={() => crossOff.toggle(id)}
                       className="h-7 w-7 shrink-0 accent-emerald-600 sm:h-5 sm:w-5"
@@ -124,7 +148,7 @@ export default function SimpleMarkdown({
                     <span
                       className={`min-w-0 flex-1 ${done ? "text-slate-400 line-through" : ""}`}
                     >
-                      {renderInline(it, `l${key}-${idx}-`)}
+                      {inline(it, `l${key}-${idx}-`)}
                     </span>
                   </label>
                 </li>
@@ -138,7 +162,7 @@ export default function SimpleMarkdown({
       blocks.push(
         <ul key={key} className="ml-5 list-disc space-y-1">
           {items.map((it, idx) => (
-            <li key={idx}>{renderInline(it, `l${key}-${idx}-`)}</li>
+            <li key={idx}>{inline(it, `l${key}-${idx}-`)}</li>
           ))}
         </ul>,
       );
@@ -162,7 +186,7 @@ export default function SimpleMarkdown({
         {para.map((p, idx) => (
           <React.Fragment key={idx}>
             {idx > 0 && <br />}
-            {renderInline(p, `p${key}-${idx}-`)}
+            {inline(p, `p${key}-${idx}-`)}
           </React.Fragment>
         ))}
       </p>,

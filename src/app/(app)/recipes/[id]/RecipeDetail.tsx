@@ -314,7 +314,7 @@ export default function RecipeDetail({ recipeId }: { recipeId: string }) {
         {r.instructions.trim() === "" ? (
           <p className="text-sm text-slate-500">No steps listed.</p>
         ) : (
-          <RecipeSteps recipeId={r.id} text={r.instructions} />
+          <RecipeSteps recipeId={r.id} title={r.title} text={r.instructions} />
         )}
       </section>
 

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ServiceWorkerRegister from "./ServiceWorkerRegister";
 import BootSplash from "./BootSplash";
+import TimerDock from "./TimerDock";
 
 export const metadata: Metadata = {
   title: "Family Recipes",
@@ -43,6 +44,7 @@ export default function RootLayout({
         <BootSplash />
         <ServiceWorkerRegister />
         {children}
+        <TimerDock />
       </body>
     </html>
   );

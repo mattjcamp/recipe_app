@@ -372,3 +372,49 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// Notifications for finished cooking timers (supabase/functions/timer-alerts).
+// iOS 18.4+ shows these by itself; this is for every other browser.
+self.addEventListener("push", (event) => {
+  let note = {};
+  try {
+    note = event.data.json().notification || {};
+  } catch {
+    // Still show something: a push that shows nothing can cost us permission.
+  }
+  event.waitUntil(
+    self.registration.showNotification(note.title || "Timer done", {
+      body: note.body,
+      tag: note.tag,
+      icon: note.icon,
+      renotify: Boolean(note.tag),
+      requireInteraction: true,
+      vibrate: [400, 200, 400, 200, 400],
+      data: { url: note.navigate || "/recipes" },
+    }),
+  );
+});
+
+// Tapping one opens the recipe, in the app's own window if it's still there.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/recipes";
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      const open = windows.find((w) => w.url === url) || windows[0];
+      if (!open) return self.clients.openWindow(url);
+      const focused = await open.focus();
+      if (focused.url !== url) {
+        try {
+          await focused.navigate(url);
+        } catch {
+          return self.clients.openWindow(url); // not controlled by this worker
+        }
+      }
+    })(),
+  );
+});
